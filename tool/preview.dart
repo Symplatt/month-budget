@@ -114,13 +114,16 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: boundary,
-        child: MaterialApp(
-          theme: Palette.all[0].theme,
-          debugShowCheckedModeBanner: false,
-          locale: const Locale('zh', 'CN'),
-          supportedLocales: const [Locale('zh', 'CN')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: HomePage(key: const ValueKey(10), store: store),
+        child: ListenableBuilder(
+          listenable: store,
+          builder: (_, __) => MaterialApp(
+            theme: Palette.all[store.theme].theme,
+            debugShowCheckedModeBanner: false,
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: HomePage(key: const ValueKey(10), store: store),
+          ),
         ),
       ),
     );
@@ -148,14 +151,14 @@ void main() {
         expect(balance.right, chart.right);
         expect(balance.bottom, lessThan(chart.top));
       }
-      expect(find.byTooltip('添加数据').hitTestable(), findsOneWidget);
+      expect(find.text('添加数据').hitTestable(), findsOneWidget);
       if (size.height == 640) await capture('home-short');
       expect(tester.takeException(), isNull);
     }
     tester.view.physicalSize = const Size(390, 844);
     tester.view.resetPadding();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('添加数据'));
+    await tester.tap(find.text('添加数据'));
     await capture('entry');
     await tester.tap(find.text('−20'));
     await tester.pump();
@@ -169,6 +172,11 @@ void main() {
     expect(MonthStats(key, restored.data(key)).balance, 148000);
     expect(restored.quick, [1000, 2000, 5000, 10000]);
     await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('奶油暖调'));
+    await tester.pumpAndSettle();
+    expect(store.theme, 1);
+    await tester.pump(const Duration(seconds: 4));
     await capture('settings');
     await tester.pumpWidget(const SizedBox());
   });

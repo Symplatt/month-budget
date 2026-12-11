@@ -93,6 +93,8 @@ Widget panel(Palette p, Widget child, {EdgeInsets? padding}) => Material(
     child: child,
   ),
 );
+String displayMoney(String value) =>
+    value.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+\.)'), (m) => '${m[1]},');
 TextStyle numberStyle(double size, {Color? color}) => TextStyle(
   fontSize: size,
   fontWeight: FontWeight.w600,
@@ -257,18 +259,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       appBar: AppBar(
         title: const Text(
           '月底不吃土',
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
         ),
         titleSpacing: AppLayout.pageInset,
         actions: [
-          IconButton(
-            tooltip: store.initialized ? '添加数据' : '设置预算',
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            onPressed: store.initialized ? entrySheet : editBudget,
-            icon: Icon(
-              store.initialized ? Icons.add_rounded : Icons.edit_outlined,
-              size: 24,
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: Color.lerp(p.accent, p.text, .45),
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              textStyle: const TextStyle(
+                fontFamily: 'sans-serif',
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
+            onPressed: entrySheet,
+            icon: const Icon(Icons.add_rounded, size: 19),
+            label: const Text('添加数据'),
           ),
           IconButton(
             tooltip: '设置',
@@ -282,7 +290,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            icon: const Icon(Icons.tune_rounded),
+            icon: Icon(Icons.tune_rounded, size: 20, color: p.muted),
           ),
           const SizedBox(width: AppLayout.pageInset),
         ],
@@ -323,7 +331,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Expanded(
-                                flex: 4,
+                                flex: 36,
                                 child: balanceCard(s, ended, compact, inset),
                               ),
                               SizedBox(
@@ -331,7 +339,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 width: wide ? 12 : 0,
                               ),
                               Expanded(
-                                flex: 6,
+                                flex: 64,
                                 child: panel(
                                   p,
                                   BalanceChart(stats: s, palette: p),
@@ -502,6 +510,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     children: [
       TextButton.icon(
         style: TextButton.styleFrom(
+          foregroundColor: Color.lerp(p.text, p.muted, .60),
+          textStyle: const TextStyle(fontFamily: 'sans-serif', fontSize: 13),
           padding: EdgeInsets.zero,
           minimumSize: const Size(48, 48),
         ),
@@ -512,6 +522,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       const Spacer(),
       IconButton(
         tooltip: '上个月',
+        iconSize: 20,
+        disabledColor: p.muted.withValues(alpha: .36),
         onPressed: date.year > 2000 || date.month > 1
             ? () => setState(
                 () => keyMonth = monthKey(DateTime(date.year, date.month - 1)),
@@ -521,6 +533,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       IconButton(
         tooltip: '下个月',
+        iconSize: 20,
+        disabledColor: p.muted.withValues(alpha: .36),
         onPressed: keyMonth.compareTo(monthKey(DateTime.now())) < 0
             ? () => setState(
                 () => keyMonth = monthKey(DateTime(date.year, date.month + 1)),
@@ -560,7 +574,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     Icon(
                       Icons.account_balance_wallet_outlined,
                       color: p.accent,
-                      size: 22,
+                      size: 18,
                     ),
                   ],
                 ),
@@ -571,14 +585,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
                     child: Text(
-                      store.initialized ? '¥ ${money(s.balance)}' : '¥ —',
+                      store.initialized
+                          ? '¥ ${displayMoney(money(s.balance))}'
+                          : '¥ —',
                       key: ValueKey(s.balance),
-                      style: numberStyle(compact ? 32 : 42),
+                      style: numberStyle(compact ? 36 : 46),
                     ),
                   ),
                 ),
 
-                Divider(color: p.muted.withValues(alpha: .15), height: 1),
+                Divider(color: p.muted.withValues(alpha: .10), height: 1),
 
                 Column(
                   children: [
@@ -610,9 +626,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 store.initialized
                                     ? (ended
                                           ? '本月已结束'
-                                          : '¥ ${s.daily(DateTime.now())}')
+                                          : '¥ ${displayMoney(s.daily(DateTime.now()))}')
                                     : '—',
-                                style: numberStyle(24, color: p.accent),
+                                style: numberStyle(
+                                  22,
+                                  color: Color.lerp(p.accent, p.text, .20),
+                                ),
                               ),
                             ),
                           ),
@@ -623,8 +642,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                store.initialized ? '¥ ${money(s.total)}' : '—',
-                                style: numberStyle(20),
+                                store.initialized
+                                    ? '¥ ${displayMoney(money(s.total))}'
+                                    : '—',
+                                style: numberStyle(18)
+                                    .copyWith(fontWeight: FontWeight.w400),
                               ),
                             ),
                           ),
@@ -636,7 +658,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
                 Text(
                   !store.initialized
-                      ? '设置初始生活费，开始记录余额'
+                      ? '添加数据前请先设置本月生活费'
                       : s.points.length == 1
                       ? '尚无余额记录 · 按月初预算规划'
                       : '更新于 ${recordTime(s.points.last.entry!.time)}',
@@ -1100,6 +1122,139 @@ class SettingsPage extends StatelessWidget {
     Future.delayed(const Duration(seconds: 1), c.dispose);
   }
 
+  Widget rule(Palette p) => Divider(
+    height: 1,
+    thickness: 1,
+    indent: 16,
+    endIndent: 16,
+    color: p.muted.withValues(alpha: .14),
+  );
+  Widget settingRow(
+    Palette p,
+    IconData icon,
+    String label,
+    VoidCallback action, {
+    String? detail,
+  }) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    minTileHeight: 68,
+    minLeadingWidth: 24,
+    horizontalTitleGap: 12,
+    leading: Icon(icon, size: 20, color: p.muted),
+    title: Text(
+      label,
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+    ),
+    subtitle: detail == null
+        ? null
+        : Text(
+            detail,
+            style: TextStyle(
+              fontSize: 12,
+              color: Color.lerp(p.muted, p.text, .18),
+            ),
+          ),
+    trailing: Icon(Icons.chevron_right_rounded, size: 18, color: p.muted),
+    onTap: action,
+  );
+  Widget themeRow(BuildContext context, Palette p, int index) {
+    final sample = Palette.all[index], selected = store.theme == index;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Ink(
+        color: selected ? p.accent.withValues(alpha: .09) : p.card,
+        child: InkWell(
+          onTap: () async {
+            try {
+              await store.change(() => store.theme = index);
+            } catch (e) {
+              if (context.mounted) feedback(context, errorMessage(e));
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 68),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 36,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: sample.background,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: sample.muted.withValues(alpha: .28),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(height: 2, width: 12, color: sample.muted),
+                        Container(height: 4, width: 21, color: sample.text),
+                        Container(height: 3, color: sample.accent),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          sample.name,
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: p.text,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            for (final color in [
+                              sample.accent,
+                              sample.plan,
+                              sample.dynamicLine,
+                            ])
+                              Container(
+                                width: 8,
+                                height: 8,
+                                margin: const EdgeInsets.only(right: 5),
+                                decoration: BoxDecoration(
+                                  color: color,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 20,
+                    child: selected
+                        ? Icon(
+                            Icons.check_rounded,
+                            color: Color.lerp(p.accent, p.text, .3),
+                            size: 20,
+                          )
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: store,
@@ -1108,7 +1263,10 @@ class SettingsPage extends StatelessWidget {
       return Scaffold(
         appBar: AppBar(
           titleSpacing: AppLayout.pageInset,
-          title: const Text('设置'),
+          title: const Text(
+            '设置',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
+          ),
         ),
         body: ListView(
           padding: const EdgeInsets.all(AppLayout.pageInset),
@@ -1117,153 +1275,62 @@ class SettingsPage extends StatelessWidget {
               p,
               Column(
                 children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.account_balance_wallet_outlined),
-                    title: const Text('初始生活费'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: onBudget,
+                  settingRow(
+                    p,
+                    Icons.account_balance_wallet_outlined,
+                    '初始生活费',
+                    onBudget,
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.bolt_outlined),
-                    title: const Text('快捷扣除金额'),
-                    subtitle: Text(
-                      store.quick.isEmpty
-                          ? '未设置'
-                          : store.quick
-                                .map((v) => money(v).replaceAll('.00', ''))
-                                .join(' / '),
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => editQuick(context),
+                  rule(p),
+                  settingRow(
+                    p,
+                    Icons.bolt_outlined,
+                    '快捷扣除金额',
+                    () => editQuick(context),
+                    detail: store.quick.isEmpty
+                        ? '未设置'
+                        : store.quick
+                              .map(
+                                (v) =>
+                                    money(v).replaceFirst(RegExp(r'\.00$'), ''),
+                              )
+                              .join(' / '),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.calendar_month_outlined),
-                    title: const Text('历史月份'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
+                  rule(p),
+                  settingRow(
+                    p,
+                    Icons.calendar_month_outlined,
+                    '历史月份',
+                    () async {
                       await onMonths();
                       if (context.mounted) Navigator.pop(context);
                     },
                   ),
                 ],
               ),
+              padding: EdgeInsets.zero,
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 24),
             const Text(
               '界面主题',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 14),
-            for (var i = 0; i < Palette.all.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () async {
-                    try {
-                      await store.change(() => store.theme = i);
-                    } catch (e) {
-                      if (context.mounted) feedback(context, errorMessage(e));
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Palette.all[i].background,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: store.theme == i
-                            ? p.accent
-                            : p.muted.withValues(alpha: .2),
-                        width: store.theme == i ? 2 : 1,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 58,
-                          height: 62,
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Palette.all[i].card,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 18,
-                                height: 4,
-                                color: Palette.all[i].muted,
-                              ),
-                              const SizedBox(height: 6),
-                              Container(
-                                width: 34,
-                                height: 8,
-                                color: Palette.all[i].text,
-                              ),
-                              const Spacer(),
-                              Container(
-                                height: 5,
-                                color: Palette.all[i].accent,
-                              ),
-                              const SizedBox(height: 5),
-                              Container(height: 3, color: Palette.all[i].plan),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                Palette.all[i].name,
-                                style: TextStyle(
-                                  color: Palette.all[i].text,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  for (final color in [
-                                    Palette.all[i].accent,
-                                    Palette.all[i].plan,
-                                    Palette.all[i].dynamicLine,
-                                  ])
-                                    Container(
-                                      width: 13,
-                                      height: 13,
-                                      margin: const EdgeInsets.only(right: 6),
-                                      decoration: BoxDecoration(
-                                        color: color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (store.theme == i)
-                          Icon(
-                            Icons.check_circle_rounded,
-                            color: Palette.all[i].accent,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+            const SizedBox(height: 12),
+            panel(
+              p,
+              Column(
+                children: [
+                  for (var i = 0; i < Palette.all.length; i++) ...[
+                    if (i > 0) rule(p),
+                    themeRow(context, p, i),
+                  ],
+                ],
               ),
+              padding: EdgeInsets.zero,
+            ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.0.2\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.0.3\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

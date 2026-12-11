@@ -34,7 +34,7 @@ class _BalanceChartState extends State<BalanceChart> {
           children: [
             const Text(
               '余额趋势',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             ),
             const Spacer(),
             Text('单位：元', style: TextStyle(fontSize: 12, color: p.muted)),
@@ -220,7 +220,7 @@ class ChartPainter extends CustomPainter {
     }
 
     final grid = Paint()
-      ..color = p.muted.withValues(alpha: .15)
+      ..color = p.muted.withValues(alpha: .12)
       ..strokeWidth = 1;
     for (var i = 0; i <= divisions; i++) {
       final y = area.bottom - i / divisions * area.height;
@@ -245,10 +245,10 @@ class ChartPainter extends CustomPainter {
       Offset b,
       Color c, {
       bool dashed = false,
-      double width = 1.8,
+      double width = 1.4,
     }) {
       final paint = Paint()
-        ..color = c
+        ..color = c.withValues(alpha: .82)
         ..strokeWidth = width
         ..strokeCap = StrokeCap.round;
       if (!dashed) {
@@ -289,10 +289,13 @@ class ChartPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round,
     );
-    for (final point in s.points) {
+    final stride = math.max(1, (s.points.length / 8).ceil());
+    for (var i = 0; i < s.points.length; i++) {
+      if (i % stride != 0 && i != s.points.length - 1) continue;
+      final point = s.points[i];
       canvas.drawCircle(
         pos(point.hour, point.cents),
-        3.2,
+        2.5,
         Paint()..color = p.accent,
       );
     }
