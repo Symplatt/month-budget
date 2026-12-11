@@ -1,0 +1,74 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:month_budget/model.dart';
+import 'package:month_budget/main.dart';
+
+void main() {
+  Entry entry(int n, EntryType type, int cents, int day, [int hour = 0]) =>
+      Entry(
+        id: '$n',
+        sequence: n,
+        type: type,
+        amount: cents,
+        time: DateTime(2026, 12, day, hour),
+        createdAt: DateTime(2026, 12, day, hour),
+        updatedAt: DateTime(2026, 12, day, hour),
+      );
+  test('需求三个计算示例与精确金额', () {
+    final set = entry(1, EntryType.setBalance, 150000, 11);
+    var s = MonthStats('2026-12', MonthData(240000, [set]));
+    expect(s.balance, 150000);
+    expect(s.daily(DateTime(2026, 12, 11)), '71.43');
+    expect(s.planned(s.hour), '1625.81');
+    expect(s.surplus(s.hour, s.balance), '-125.81');
+    final deduct = entry(2, EntryType.deduct, 5000, 11, 12);
+    s = MonthStats('2026-12', MonthData(240000, [set, deduct]));
+    expect(s.daily(DateTime(2026, 12, 11, 12)), '70.73');
+    s = MonthStats(
+      '2026-12',
+      MonthData(240000, [set, deduct, entry(3, EntryType.increase, 30000, 12)]),
+    );
+    expect(s.total, 270000);
+    expect(s.balance, 175000);
+    expect(s.daily(DateTime(2026, 12, 12)), '87.50');
+    expect(s.points[1].cents, 150000);
+    expect(parseMoney('0.29') + parseMoney('0.01'), 30);
+    expect(() => parseMoney('1.001'), throwsFormatException);
+  });
+  test('同小时排序、历史冲突与零预算', () {
+    final m = MonthData(10000, [
+      entry(3, EntryType.deduct, 2000, 2),
+      entry(1, EntryType.setBalance, 8000, 2),
+      entry(2, EntryType.increase, 1000, 2),
+    ]);
+    expect(MonthStats('2026-12', m).points.map((p) => p.cents), [
+      10000,
+      8000,
+      9000,
+      7000,
+    ]);
+    expect(
+      () => MonthStats(
+        '2026-12',
+        MonthData(0, [entry(1, EntryType.deduct, 1, 2)]),
+      ).points,
+      throwsFormatException,
+    );
+    expect(ratio(1, 0), '—');
+    expect(MonthStats('2024-02', MonthData(0)).days, 29);
+    expect(MonthStats('2025-02', MonthData(0)).days, 28);
+    expect(MonthStats('2026-12', m).daily(DateTime(2027, 1, 1)), '—');
+  });
+  testWidgets('首页首屏按钮与窄屏布局', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = BudgetStore();
+    await tester.pumpWidget(MaterialApp(home: HomePage(store: store)));
+    expect(find.text('设置初始生活费'), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('设置初始生活费')).dy, lessThan(800));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

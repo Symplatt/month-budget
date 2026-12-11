@@ -1,0 +1,145 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:month_budget/main.dart';
+import 'package:month_budget/model.dart';
+import 'package:month_budget/palette.dart';
+
+void main() {
+  testWidgets('本地运行界面预览和录入流程', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      for (final name in ['sans-serif', 'Ahem']) {
+        final font = FontLoader(name);
+        font.addFont(
+          Future.value(
+            ByteData.sublistView(
+              await File(
+                Platform.environment['MONTH_BUDGET_PREVIEW_FONT'] ??
+                    r'C:\Windows\Fonts\msyh.ttc',
+              ).readAsBytes(),
+            ),
+          ),
+        );
+        await font.load();
+      }
+      final icons = FontLoader('MaterialIcons');
+      icons.addFont(
+        Future.value(
+          ByteData.sublistView(
+            await File(
+              '${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts/materialicons-regular.otf',
+            ).readAsBytes(),
+          ),
+        ),
+      );
+      await icons.load();
+    });
+    String? stored;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      BudgetStore.channel,
+      (call) async {
+        if (call.method == 'write') {
+          stored = call.arguments as String;
+          return null;
+        }
+        return stored;
+      },
+    );
+    final store = BudgetStore();
+    final now = DateTime.now();
+    final key = monthKey(now);
+    await store.setBudget(key, 240000);
+    await store.saveEntry(
+      key,
+      EntryType.setBalance,
+      210000,
+      DateTime(now.year, now.month, 1),
+    );
+    await store.saveEntry(
+      key,
+      EntryType.deduct,
+      25000,
+      DateTime(now.year, now.month, now.day > 5 ? 5 : now.day),
+    );
+    await store.saveEntry(
+      key,
+      EntryType.setBalance,
+      150000,
+      DateTime(now.year, now.month, now.day, 0),
+    );
+    final boundary = GlobalKey();
+    Future<void> capture(String name) async {
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final render =
+          boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await render.toImage(pixelRatio: 2);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        await Directory('preview').create();
+        await File('preview/$name.png')
+            .writeAsBytes(data!.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+
+    for (var theme = 0; theme < 4; theme++) {
+      store.theme = theme;
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: MaterialApp(
+            theme: Palette.all[theme].theme,
+            debugShowCheckedModeBanner: false,
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: HomePage(key: ValueKey(theme), store: store),
+          ),
+        ),
+      );
+      await capture('home-$theme');
+    }
+    store.theme = 0;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: MaterialApp(
+          theme: Palette.all[0].theme,
+          debugShowCheckedModeBanner: false,
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: HomePage(key: const ValueKey(10), store: store),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加数据'));
+    await capture('entry');
+    await tester.tap(find.text('−20'));
+    await tester.pump();
+    expect(find.text('20.00'), findsOneWidget);
+    await tester.ensureVisible(find.text('确认扣除'));
+    await tester.tap(find.text('确认扣除'));
+    await tester.pumpAndSettle();
+    expect(MonthStats(key, store.data(key)).balance, 148000);
+    final restored = BudgetStore();
+    await restored.load();
+    expect(MonthStats(key, restored.data(key)).balance, 148000);
+    expect(restored.quick, [1000, 2000, 5000, 10000]);
+    await tester.tap(find.byTooltip('设置'));
+    await capture('settings');
+    await tester.pumpWidget(const SizedBox());
+  });
+}
