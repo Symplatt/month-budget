@@ -261,17 +261,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         titleSpacing: AppLayout.pageInset,
         actions: [
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
+          IconButton(
+            tooltip: store.initialized ? '添加数据' : '设置预算',
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
             onPressed: store.initialized ? entrySheet : editBudget,
             icon: Icon(
               store.initialized ? Icons.add_rounded : Icons.edit_outlined,
-              size: 18,
+              size: 24,
             ),
-            label: Text(store.initialized ? '添加数据' : '设置预算'),
           ),
           IconButton(
             tooltip: '设置',
@@ -1266,7 +1263,7 @@ class SettingsPage extends StatelessWidget {
               ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.0.1\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.0.2\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

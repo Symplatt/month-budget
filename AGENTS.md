@@ -42,7 +42,7 @@
 ### MonthBudget 对齐基准
 - 页面以安全区为边界，左右各留 20 dp；导航标题、月份栏、卡片外沿、列表标题和底部面板内容复用页面基准。卡片左右内缩 16 dp，卡内的标题、正文、图例和指标列沿同一内边线。
 - 同行图标与文字按垂直中心线对齐，同排不同字号的金额共享文字基线。成对指标的标签同高，左列贴左、右列贴右；金额使用等宽数字。
-- 间距优先使用 4、8、12、16、20、24 dp；紧凑屏优先调整纵向间距和绘图区。同行操作保持至少 48 dp 的触控高度，图表坐标轴的刻度空间单独计算。
+- 间距优先使用 4、8、12、16、20、24 dp；紧凑屏优先调整纵向间距和绘图区。同行操作保持至少 48 dp 的触控高度，纵轴刻度数字按左边缘与图卡标题对齐，绘图区位于数字右侧。
 - 布局修改后检查短屏和常规屏的实际渲染、两卡左右边线、滚动位置与安全区留白。页面的统一数值集中在 lib/layout.dart。
 
 ## 五、验证与数据保护
@@ -131,7 +131,7 @@
 - 项目名称 `MonthBudget`，目录 `E:\work-space\month-budget`；Dart 工程名 `month_budget`，应用显示名“月底不吃土”。
 - 技术栈：Flutter 3.47.5、Dart 3.13.4，Android Kotlin 平台通道。依赖由 `pubspec.yaml` 与 `pubspec.lock` 管理；使用 SDK 自带 Material 和中文本地化，无后端、业务端口或账号配置。
 - `lib/model.dart` 管理整数分、历史重算和持久化；`lib/main.dart` 为页面及录入；`lib/balance_chart.dart` 为图表；`lib/palette.dart` 为主题；`android/` 包含平台、构建与原子文件写入代码。
-- 当前版本 `1.0.1+2`；Android `versionCode` 随构建号递增；Tag 约定 `vMAJOR.MINOR.PATCH`。本地 Git 使用 main 分支；尚未配置远端仓库，未经明确目标不创建公共仓库或上传源码。发布目标与必要 CI 确定后更新本节。
+- 当前版本 `1.0.2+3`；Android `versionCode` 随构建号递增；Tag 约定 `vMAJOR.MINOR.PATCH`。本地 Git 使用 main 分支；尚未配置远端仓库，未经明确目标不创建公共仓库或上传源码。发布目标与必要 CI 确定后更新本节。
 - 平台为 Android ARM64，最低 API 24、目标与编译 API 36；应用包名 `cn.symplatt.month_budget`。iOS 暂不在当前构建范围。
 - 构建使用 NDK 28.2.13676358、AGP 8.11.1、Kotlin 2.2.20、Gradle 8.14；这些版本是当前已验证组合。构建工具路径属于本机配置，不提交 `local.properties`。
 - 运行：`flutter pub get`、`flutter run`。相关验证：`dart analyze lib`、`flutter test test/widget_test.dart`。只按改动需要执行，不默认每轮全量检查。

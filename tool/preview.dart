@@ -148,14 +148,14 @@ void main() {
         expect(balance.right, chart.right);
         expect(balance.bottom, lessThan(chart.top));
       }
-      expect(find.text('添加数据').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('添加数据').hitTestable(), findsOneWidget);
       if (size.height == 640) await capture('home-short');
       expect(tester.takeException(), isNull);
     }
     tester.view.physicalSize = const Size(390, 844);
     tester.view.resetPadding();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('添加数据'));
+    await tester.tap(find.byTooltip('添加数据'));
     await capture('entry');
     await tester.tap(find.text('−20'));
     await tester.pump();

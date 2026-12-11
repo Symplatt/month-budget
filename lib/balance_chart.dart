@@ -216,10 +216,7 @@ class ChartPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(
-        canvas,
-        Offset(center ? at.dx - tp.width / 2 : at.dx - tp.width, at.dy),
-      );
+      tp.paint(canvas, Offset(center ? at.dx - tp.width / 2 : at.dx, at.dy));
     }
 
     final grid = Paint()
@@ -233,7 +230,7 @@ class ChartPainter extends CustomPainter {
         v >= 10000
             ? '${(v / 10000).toStringAsFixed(1)}万'
             : (v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)),
-        Offset(area.left - 8, y - 6),
+        Offset(0, y - 6),
       );
     }
     for (var d = 0; d <= s.days; d++) {
