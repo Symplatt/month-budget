@@ -125,6 +125,36 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    for (final size in [
+      const Size(320, 568),
+      const Size(360, 640),
+      const Size(390, 844),
+      const Size(844, 390),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final chartCard = find
+          .ancestor(of: find.text('余额趋势'), matching: find.byType(Material))
+          .first;
+      final balanceCard = find
+          .ancestor(of: find.text('当前剩余金额'), matching: find.byType(Material))
+          .first;
+      final chart = tester.getRect(chartCard),
+          balance = tester.getRect(balanceCard);
+      expect(chart.bottom, closeTo(size.height - 24 - 20, 0.1));
+      if (size.width < size.height) {
+        expect(balance.left, chart.left);
+        expect(balance.right, chart.right);
+        expect(balance.bottom, lessThan(chart.top));
+      }
+      expect(find.text('添加数据').hitTestable(), findsOneWidget);
+      if (size.height == 640) await capture('home-short');
+      expect(tester.takeException(), isNull);
+    }
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.resetPadding();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('添加数据'));
     await capture('entry');
     await tester.tap(find.text('−20'));

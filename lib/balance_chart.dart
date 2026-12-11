@@ -40,54 +40,57 @@ class _BalanceChartState extends State<BalanceChart> {
             Text('单位：元', style: TextStyle(fontSize: 12, color: p.muted)),
           ],
         ),
-        const SizedBox(height: 22),
-        LayoutBuilder(
-          builder: (context, box) {
-            void select(Offset position) {
-              final h = ((position.dx - 48) / (box.maxWidth - 60) * s.days * 24)
-                  .clamp(0, s.days * 24);
-              var index = 0;
-              for (var i = 1; i < s.points.length; i++) {
-                if ((s.points[i].hour - h).abs() <=
-                    (s.points[index].hour - h).abs()) {
-                  index = i;
+        const SizedBox(height: 8),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              void select(Offset position) {
+                final h =
+                    ((position.dx - 48) / (box.maxWidth - 60) * s.days * 24)
+                        .clamp(0, s.days * 24);
+                var index = 0;
+                for (var i = 1; i < s.points.length; i++) {
+                  if ((s.points[i].hour - h).abs() <=
+                      (s.points[index].hour - h).abs()) {
+                    index = i;
+                  }
                 }
+                setState(() => selected = index);
               }
-              setState(() => selected = index);
-            }
 
-            return Semantics(
-              label: '余额趋势图，可点击或横向滑动选择记录，下方记录列表提供完整明细',
-              child: GestureDetector(
-                onTapDown: (d) => select(d.localPosition),
-                onHorizontalDragUpdate: (d) => select(d.localPosition),
-                child: SizedBox(
-                  height: 224,
-                  width: double.infinity,
-                  child: TweenAnimationBuilder<double>(
-                    key: ValueKey(
-                      Object.hash(
-                        s.key,
-                        s.month.initial,
-                        Object.hashAll(
-                          s.month.entries.map((e) => e.toJson().toString()),
+              return Semantics(
+                label: '余额趋势图，可点击或横向滑动选择记录，下方记录列表提供完整明细',
+                child: GestureDetector(
+                  onTapDown: (d) => select(d.localPosition),
+                  onHorizontalDragUpdate: (d) => select(d.localPosition),
+                  child: SizedBox(
+                    height: box.maxHeight,
+                    width: double.infinity,
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey(
+                        Object.hash(
+                          s.key,
+                          s.month.initial,
+                          Object.hashAll(
+                            s.month.entries.map((e) => e.toJson().toString()),
+                          ),
                         ),
                       ),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      builder: (context, value, child) =>
+                          Opacity(opacity: value, child: child),
+                      child: CustomPaint(painter: ChartPainter(s, p, selected)),
                     ),
-                    tween: Tween(begin: 0, end: 1),
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    builder: (context, value, child) =>
-                        Opacity(opacity: value, child: child),
-                    child: CustomPaint(painter: ChartPainter(s, p, selected)),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 16,
           runSpacing: 8,
@@ -98,54 +101,59 @@ class _BalanceChartState extends State<BalanceChart> {
           ],
         ),
         if (point != null) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: p.background,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          const SizedBox(height: 4),
+          Flexible(
+            fit: FlexFit.loose,
+            child: SingleChildScrollView(
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: p.background,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        point.entry == null
-                            ? '月初预算'
-                            : recordTime(point.entry!.time),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            point.entry == null
+                                ? '月初预算'
+                                : recordTime(point.entry!.time),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '上一条记录',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: selected! > 0
+                              ? () => setState(() => selected = selected! - 1)
+                              : null,
+                          icon: const Icon(Icons.chevron_left, size: 20),
+                        ),
+                        IconButton(
+                          tooltip: '下一条记录',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: selected! < s.points.length - 1
+                              ? () => setState(() => selected = selected! + 1)
+                              : null,
+                          icon: const Icon(Icons.chevron_right, size: 20),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: '上一条记录',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: selected! > 0
-                          ? () => setState(() => selected = selected! - 1)
-                          : null,
-                      icon: const Icon(Icons.chevron_left, size: 20),
+                    Text(
+                      '实际 ¥${money(point.cents)}   计划 ¥${s.planned(point.hour)}',
+                      style: const TextStyle(fontSize: 12),
                     ),
-                    IconButton(
-                      tooltip: '下一条记录',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: selected! < s.points.length - 1
-                          ? () => setState(() => selected = selected! + 1)
-                          : null,
-                      icon: const Icon(Icons.chevron_right, size: 20),
+                    const SizedBox(height: 4),
+                    Text(
+                      '节余 / 超支 ¥${s.surplus(point.hour, point.cents)}',
+                      style: const TextStyle(fontSize: 12),
                     ),
                   ],
                 ),
-                Text(
-                  '实际 ¥${money(point.cents)}   计划 ¥${s.planned(point.hour)}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '节余 / 超支 ¥${s.surplus(point.hour, point.cents)}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
+              ),
             ),
           ),
         ],

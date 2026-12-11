@@ -66,8 +66,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final store = BudgetStore();
     await tester.pumpWidget(MaterialApp(home: HomePage(store: store)));
-    expect(find.text('设置初始生活费'), findsOneWidget);
-    expect(tester.getBottomLeft(find.text('设置初始生活费')).dy, lessThan(800));
+    expect(find.text('设置预算'), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('设置预算')).dy, lessThan(800));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

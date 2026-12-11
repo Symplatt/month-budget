@@ -1,7 +1,7 @@
 name: month_budget
 description: 轻量离线生活费管理工具
 publish_to: none
-version: 1.0.0+1
+version: 1.0.1+2
 environment:
   sdk: ^3.13.4
 dependencies:

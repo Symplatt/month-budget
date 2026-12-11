@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'layout.dart';
 import 'model.dart';
 import 'palette.dart';
 import 'balance_chart.dart';
@@ -87,7 +88,10 @@ Widget panel(Palette p, Widget child, {EdgeInsets? padding}) => Material(
     side: BorderSide(color: p.muted.withValues(alpha: .10)),
   ),
   clipBehavior: Clip.antiAlias,
-  child: Padding(padding: padding ?? const EdgeInsets.all(20), child: child),
+  child: Padding(
+    padding: padding ?? const EdgeInsets.all(AppLayout.cardInset),
+    child: child,
+  ),
 );
 TextStyle numberStyle(double size, {Color? color}) => TextStyle(
   fontSize: size,
@@ -255,7 +259,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           '月底不吃土',
           style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
         ),
+        titleSpacing: AppLayout.pageInset,
         actions: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            onPressed: store.initialized ? entrySheet : editBudget,
+            icon: Icon(
+              store.initialized ? Icons.add_rounded : Icons.edit_outlined,
+              size: 18,
+            ),
+            label: Text(store.initialized ? '添加数据' : '设置预算'),
+          ),
           IconButton(
             tooltip: '设置',
             onPressed: () => Navigator.push(
@@ -270,290 +287,372 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
             icon: const Icon(Icons.tune_rounded),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppLayout.pageInset),
         ],
       ),
       body: SafeArea(
         top: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-          children: [
-            Row(
+        child: LayoutBuilder(
+          builder: (context, viewport) {
+            final compact = viewport.maxHeight < 620;
+            final wide =
+                viewport.maxWidth > viewport.maxHeight &&
+                viewport.maxWidth >= 560;
+            final inset = EdgeInsets.symmetric(
+              horizontal: AppLayout.cardInset,
+              vertical: compact ? 8 : 16,
+            );
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(
+                AppLayout.pageInset,
+                0,
+                AppLayout.pageInset,
+                28,
+              ),
               children: [
-                TextButton.icon(
-                  onPressed: chooseMonth,
-                  icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                  label: Text('${date.year} 年 ${date.month} 月'),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: '上个月',
-                  onPressed: date.year > 2000 || date.month > 1
-                      ? () => setState(
-                          () => keyMonth = monthKey(
-                            DateTime(date.year, date.month - 1),
+                SizedBox(
+                  height: viewport.maxHeight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: AppLayout.firstPageGap,
+                    ),
+                    child: Column(
+                      children: [
+                        monthNavigation(date),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: Flex(
+                            direction: wide ? Axis.horizontal : Axis.vertical,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                flex: 4,
+                                child: balanceCard(s, ended, compact, inset),
+                              ),
+                              SizedBox(
+                                height: wide ? 0 : 12,
+                                width: wide ? 12 : 0,
+                              ),
+                              Expanded(
+                                flex: 6,
+                                child: panel(
+                                  p,
+                                  BalanceChart(stats: s, palette: p),
+                                  padding: inset,
+                                ),
+                              ),
+                            ],
                           ),
-                        )
-                      : null,
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                IconButton(
-                  tooltip: '下个月',
-                  onPressed: keyMonth.compareTo(monthKey(DateTime.now())) < 0
-                      ? () => setState(
-                          () => keyMonth = monthKey(
-                            DateTime(date.year, date.month + 1),
-                          ),
-                        )
-                      : null,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            panel(
-              p,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        ended ? '月末剩余金额' : '当前剩余金额',
-                        style: TextStyle(color: p.muted, fontSize: 14),
-                      ),
-                      const Spacer(),
-                      Icon(
-                        Icons.account_balance_wallet_outlined,
-                        color: p.accent,
-                        size: 22,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      child: Text(
-                        store.initialized ? '¥ ${money(s.balance)}' : '¥ —',
-                        key: ValueKey(s.balance),
-                        style: numberStyle(42),
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  Divider(color: p.muted.withValues(alpha: .15), height: 1),
-                  const SizedBox(height: 18),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                ),
+                panel(
+                  p,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '每日可用',
-                              style: TextStyle(color: p.muted, fontSize: 12),
+                      const Text(
+                        '预算执行',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Icon(
+                            surplus.startsWith('-')
+                                ? Icons.trending_down_rounded
+                                : Icons.trending_up_rounded,
+                            color: surplus.startsWith('-') ? p.bad : p.good,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              surplus.startsWith('-') ? '累计超支' : '累计节余',
                             ),
-                            const SizedBox(height: 6),
-                            FittedBox(
+                          ),
+                          Text(
+                            '¥ ${surplus.replaceFirst('-', '')}',
+                            style: numberStyle(
+                              21,
+                              color: surplus.startsWith('-') ? p.bad : p.good,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: s.total == 0
+                              ? 0
+                              : (s.balance / s.total).clamp(0, 1),
+                          minHeight: 6,
+                          backgroundColor: p.background,
+                          color: p.accent,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      stat('初始生活费', '¥ ${money(s.month.initial)}'),
+                      stat('累计额外生活费', '¥ ${money(s.extra)}'),
+                      stat('累计消费', '¥ ${money(s.total - s.balance)}'),
+                      stat(
+                        '生活费剩余比例',
+                        s.total == 0
+                            ? '—'
+                            : '${ratio(s.balance * 100, s.total)}%',
+                      ),
+                      stat(
+                        '剩余预算时间',
+                        ended ? '已结束' : '${ratio(s.remainingHours, 24)} 天',
+                      ),
+                      stat('初始每日预算', '¥ ${ratio(s.total, s.days * 100)}'),
+                      stat('当前计划余额', '¥ ${s.planned(s.hour)}'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    const Text(
+                      '余额记录',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${s.month.entries.length} 条',
+                      style: TextStyle(color: p.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (s.month.entries.isEmpty)
+                  panel(
+                    p,
+                    Text(
+                      '还没有记录，点击“添加数据”录入余额。',
+                      style: TextStyle(color: p.muted, fontSize: 13),
+                    ),
+                  )
+                else
+                  panel(
+                    p,
+                    Column(
+                      children: [
+                        for (final point in s.points.skip(1).toList().reversed)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              point.entry!.type.label,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              recordTime(point.entry!.time),
+                              style: TextStyle(fontSize: 12, color: p.muted),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      '${point.entry!.type == EntryType.increase
+                                          ? '+'
+                                          : point.entry!.type == EntryType.deduct
+                                          ? '−'
+                                          : ''}${money(point.entry!.amount)}',
+                                      style: numberStyle(16),
+                                    ),
+                                    Text(
+                                      '余额 ${money(point.cents)}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: p.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(width: 8),
+                                const Icon(Icons.chevron_right, size: 18),
+                              ],
+                            ),
+                            onTap: () => entrySheet(entry: point.entry),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget monthNavigation(DateTime date) => Row(
+    children: [
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(48, 48),
+        ),
+        onPressed: chooseMonth,
+        icon: const Icon(Icons.calendar_month_outlined, size: 18),
+        label: Text('${date.year} 年 ${date.month} 月'),
+      ),
+      const Spacer(),
+      IconButton(
+        tooltip: '上个月',
+        onPressed: date.year > 2000 || date.month > 1
+            ? () => setState(
+                () => keyMonth = monthKey(DateTime(date.year, date.month - 1)),
+              )
+            : null,
+        icon: const Icon(Icons.chevron_left),
+      ),
+      IconButton(
+        tooltip: '下个月',
+        onPressed: keyMonth.compareTo(monthKey(DateTime.now())) < 0
+            ? () => setState(
+                () => keyMonth = monthKey(DateTime(date.year, date.month + 1)),
+              )
+            : null,
+        icon: const Icon(Icons.chevron_right),
+      ),
+    ],
+  );
+
+  Widget balanceCard(
+    MonthStats s,
+    bool ended,
+    bool compact,
+    EdgeInsets inset,
+  ) => panel(
+    p,
+    LayoutBuilder(
+      builder: (context, space) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          width: space.maxWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: space.maxHeight),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      ended ? '月末剩余金额' : '当前剩余金额',
+                      style: TextStyle(color: p.muted, fontSize: 14),
+                    ),
+                    const Spacer(),
+                    Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: p.accent,
+                      size: 22,
+                    ),
+                  ],
+                ),
+
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: Text(
+                      store.initialized ? '¥ ${money(s.balance)}' : '¥ —',
+                      key: ValueKey(s.balance),
+                      style: numberStyle(compact ? 32 : 42),
+                    ),
+                  ),
+                ),
+
+                Divider(color: p.muted.withValues(alpha: .15), height: 1),
+
+                Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '每日可用',
+                            style: TextStyle(color: p.muted, fontSize: 12),
+                          ),
+                        ),
+                        Text(
+                          '当月总预算',
+                          style: TextStyle(color: p.muted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
                               child: Text(
                                 store.initialized
                                     ? (ended
                                           ? '本月已结束'
                                           : '¥ ${s.daily(DateTime.now())}')
                                     : '—',
-                                style: numberStyle(25, color: p.accent),
+                                style: numberStyle(24, color: p.accent),
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              '当月总预算',
-                              style: TextStyle(color: p.muted, fontSize: 12),
-                            ),
-                            const SizedBox(height: 6),
-                            FittedBox(
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
                               child: Text(
                                 store.initialized ? '¥ ${money(s.total)}' : '—',
-                                style: numberStyle(19),
+                                style: numberStyle(20),
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    !store.initialized
-                        ? '设置初始生活费，开始记录余额'
-                        : s.points.length == 1
-                        ? '尚无余额记录 · 按月初预算规划'
-                        : '更新于 ${recordTime(s.points.last.entry!.time)}',
-                    style: TextStyle(fontSize: 11, color: p.muted),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: store.initialized ? entrySheet : editBudget,
-              icon: Icon(
-                store.initialized ? Icons.add_rounded : Icons.edit_outlined,
-              ),
-              label: Text(store.initialized ? '添加数据' : '设置初始生活费'),
-            ),
-            const SizedBox(height: 24),
-            panel(p, BalanceChart(stats: s, palette: p)),
-            const SizedBox(height: 20),
-            panel(
-              p,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '预算执行',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Icon(
-                        surplus.startsWith('-')
-                            ? Icons.trending_down_rounded
-                            : Icons.trending_up_rounded,
-                        color: surplus.startsWith('-') ? p.bad : p.good,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(surplus.startsWith('-') ? '累计超支' : '累计节余'),
-                      ),
-                      Text(
-                        '¥ ${surplus.replaceFirst('-', '')}',
-                        style: numberStyle(
-                          21,
-                          color: surplus.startsWith('-') ? p.bad : p.good,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: s.total == 0
-                          ? 0
-                          : (s.balance / s.total).clamp(0, 1),
-                      minHeight: 6,
-                      backgroundColor: p.background,
-                      color: p.accent,
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  stat('初始生活费', '¥ ${money(s.month.initial)}'),
-                  stat('累计额外生活费', '¥ ${money(s.extra)}'),
-                  stat('累计消费', '¥ ${money(s.total - s.balance)}'),
-                  stat(
-                    '生活费剩余比例',
-                    s.total == 0 ? '—' : '${ratio(s.balance * 100, s.total)}%',
-                  ),
-                  stat(
-                    '剩余预算时间',
-                    ended ? '已结束' : '${ratio(s.remainingHours, 24)} 天',
-                  ),
-                  stat('初始每日预算', '¥ ${ratio(s.total, s.days * 100)}'),
-                  stat('当前计划余额', '¥ ${s.planned(s.hour)}'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                const Text(
-                  '余额记录',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ],
                 ),
-                const Spacer(),
+
                 Text(
-                  '${s.month.entries.length} 条',
-                  style: TextStyle(color: p.muted, fontSize: 12),
+                  !store.initialized
+                      ? '设置初始生活费，开始记录余额'
+                      : s.points.length == 1
+                      ? '尚无余额记录 · 按月初预算规划'
+                      : '更新于 ${recordTime(s.points.last.entry!.time)}',
+                  style: TextStyle(fontSize: 11, color: p.muted),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            if (s.month.entries.isEmpty)
-              panel(
-                p,
-                Text(
-                  '还没有记录，点击“添加数据”录入余额。',
-                  style: TextStyle(color: p.muted, fontSize: 13),
-                ),
-              )
-            else
-              panel(
-                p,
-                Column(
-                  children: [
-                    for (final point in s.points.skip(1).toList().reversed)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          point.entry!.type.label,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: Text(
-                          recordTime(point.entry!.time),
-                          style: TextStyle(fontSize: 12, color: p.muted),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  '${point.entry!.type == EntryType.increase
-                                      ? '+'
-                                      : point.entry!.type == EntryType.deduct
-                                      ? '−'
-                                      : ''}${money(point.entry!.amount)}',
-                                  style: numberStyle(16),
-                                ),
-                                Text(
-                                  '余额 ${money(point.cents)}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: p.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(Icons.chevron_right, size: 18),
-                          ],
-                        ),
-                        onTap: () => entrySheet(entry: point.entry),
-                      ),
-                  ],
-                ),
-              ),
-          ],
+          ),
         ),
       ),
-    );
-  }
+    ),
+    padding: inset,
+  );
 
   Widget stat(String name, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 7),
@@ -562,7 +661,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Expanded(
           child: Text(name, style: TextStyle(color: p.muted, fontSize: 13)),
         ),
-        Flexible(
+        Expanded(
           child: Text(
             value,
             textAlign: TextAlign.right,
@@ -739,7 +838,12 @@ class _EntrySheetState extends State<EntrySheet> {
           maxHeight: MediaQuery.sizeOf(context).height * .88,
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+          padding: const EdgeInsets.fromLTRB(
+            AppLayout.pageInset,
+            0,
+            AppLayout.pageInset,
+            28,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1005,9 +1109,12 @@ class SettingsPage extends StatelessWidget {
     builder: (context, _) {
       final p = Palette.all[store.theme];
       return Scaffold(
-        appBar: AppBar(title: const Text('设置')),
+        appBar: AppBar(
+          titleSpacing: AppLayout.pageInset,
+          title: const Text('设置'),
+        ),
         body: ListView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(AppLayout.pageInset),
           children: [
             panel(
               p,
@@ -1159,7 +1266,7 @@ class SettingsPage extends StatelessWidget {
               ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.0.0\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.0.1\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),
