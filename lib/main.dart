@@ -1059,6 +1059,47 @@ class SettingsPage extends StatelessWidget {
     required this.onBudget,
     required this.onMonths,
   });
+  Future<void> exportData(BuildContext context) async {
+    try {
+      if (await store.exportBackup() && context.mounted) {
+        feedback(context, '完整备份已保存');
+      }
+    } catch (e) {
+      if (context.mounted) feedback(context, errorMessage(e));
+    }
+  }
+
+  Future<void> importData(BuildContext context) async {
+    try {
+      final candidate = await store.selectBackup();
+      if (candidate == null || !context.mounted) return;
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('导入完整备份？'),
+          content: Text(
+            '包含 ${candidate.months.length} 个月的数据。将替换全部记录、预算、主题和快捷金额。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('导入'),
+            ),
+          ],
+        ),
+      );
+      if (yes != true) return;
+      await store.restore(candidate);
+      if (context.mounted) feedback(context, '数据和设置已恢复');
+    } catch (e) {
+      if (context.mounted) feedback(context, errorMessage(e));
+    }
+  }
+
   Future<void> editQuick(BuildContext context) async {
     final c = TextEditingController(text: store.quick.map(money).join('，'));
     String? error;
@@ -1277,6 +1318,20 @@ class SettingsPage extends StatelessWidget {
                 children: [
                   settingRow(
                     p,
+                    Icons.file_upload_outlined,
+                    '导出数据',
+                    () => exportData(context),
+                  ),
+                  rule(p),
+                  settingRow(
+                    p,
+                    Icons.file_download_outlined,
+                    '导入数据',
+                    () => importData(context),
+                  ),
+                  rule(p),
+                  settingRow(
+                    p,
                     Icons.account_balance_wallet_outlined,
                     '初始生活费',
                     onBudget,
@@ -1330,7 +1385,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.0.3\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.1.0\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

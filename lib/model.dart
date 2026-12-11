@@ -188,6 +188,38 @@ class BudgetStore extends ChangeNotifier {
     }
   }
 
+  Future<bool> exportBackup() async =>
+      await channel.invokeMethod<bool>('export', jsonEncode(encode())) ?? false;
+  Future<BudgetStore?> selectBackup() async {
+    final raw = await channel.invokeMethod<String>('import');
+    if (raw == null) return null;
+    try {
+      final candidate = BudgetStore()..decode(jsonDecode(raw));
+      if (candidate.sequence < 0 || candidate.defaultBudget < 0) {
+        throw const FormatException();
+      }
+      final ids = <String>{}, seq = <int>{};
+      for (final item in candidate.months.entries) {
+        if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(item.key)) {
+          throw const FormatException();
+        }
+        for (final e in item.value.entries) {
+          if (!ids.add(e.id) ||
+              !seq.add(e.sequence) ||
+              e.sequence < 1 ||
+              e.sequence > candidate.sequence) {
+            throw const FormatException();
+          }
+        }
+      }
+      return candidate;
+    } catch (_) {
+      throw const FormatException('备份文件无效或版本不受支持');
+    }
+  }
+
+  Future<void> restore(BudgetStore candidate) =>
+      change(() => decode(candidate.encode()));
   Future<void> load() async {
     final raw = await channel.invokeMethod<String>('read');
     if (raw != null) decode(jsonDecode(raw));

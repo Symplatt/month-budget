@@ -1,3 +1,5 @@
+import 'package:month_budget/balance_chart.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -158,8 +160,34 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.resetPadding();
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is ChartPainter,
+      ),
+    );
+    await capture('chart-tooltip');
+    expect(find.byTooltip('关闭数据浮窗'), findsOneWidget);
+    await tester.tapAt(
+      tester.getTopLeft(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is CustomPaint && widget.painter is ChartPainter,
+            ),
+          ) +
+          const Offset(12, 200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('关闭数据浮窗'), findsNothing);
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is ChartPainter,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('关闭数据浮窗'), findsOneWidget);
     await tester.tap(find.text('添加数据'));
     await capture('entry');
+    expect(find.byTooltip('关闭数据浮窗'), findsNothing);
     await tester.tap(find.text('−20'));
     await tester.pump();
     expect(find.text('20.00'), findsOneWidget);
