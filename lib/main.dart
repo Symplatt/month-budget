@@ -187,6 +187,7 @@ class _DashboardScrollState extends State<_DashboardScroll> {
   @override
   Widget build(BuildContext context) {
     checkRecords();
+    final colors = Theme.of(context).colorScheme;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -230,14 +231,25 @@ class _DashboardScrollState extends State<_DashboardScroll> {
             child: showTop
                 ? SizedBox.square(
                     dimension: AppLayout.topButtonSize,
-                    child: FloatingActionButton(
+                    child: IconButton(
                       tooltip: '返回顶部',
-                      shape: const CircleBorder(),
-                      elevation: 2,
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Color.alphaBlend(
+                          colors.primary.withValues(alpha: .09),
+                          colors.surface,
+                        ),
+                        foregroundColor: Color.lerp(
+                          colors.primary,
+                          colors.onSurface,
+                          .45,
+                        ),
+                        side: BorderSide(
+                          color: colors.primary.withValues(alpha: .32),
+                        ),
+                        shape: const CircleBorder(),
+                      ),
                       onPressed: () => moveTo(0),
-                      child: const Icon(Icons.vertical_align_top_rounded),
+                      icon: const Icon(Icons.arrow_upward_rounded, size: 22),
                     ),
                   )
                 : null,
@@ -409,7 +421,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         actions: [
           TextButton.icon(
             style: TextButton.styleFrom(
-              foregroundColor: Color.lerp(p.accent, p.text, .45),
+              foregroundColor: p.muted,
               minimumSize: const Size(48, 48),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               textStyle: const TextStyle(
@@ -1135,11 +1147,6 @@ class _EntrySheetState extends State<EntrySheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Text(
-                '该时点扣除前余额 ¥${money(priorBalance)}',
-                style: TextStyle(fontSize: 12, color: p.muted),
-              ),
               for (final type in EntryType.values)
                 if (widget.existing == null || widget.existing!.type == type)
                   _entrySection(type, stats.total),
@@ -1218,35 +1225,20 @@ class _EntrySheetState extends State<EntrySheet> {
         ),
       ),
     );
-    final submit = saving ? null : () => save(type);
-    final button = secondary
-        ? OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              minimumSize: const Size(48, 52),
-              foregroundColor: p.text,
-              textStyle: const TextStyle(
-                fontFamily: 'sans-serif',
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
-              side: BorderSide(color: tone.withValues(alpha: .5)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            onPressed: submit,
-            child: Text(action),
-          )
-        : FilledButton(
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              minimumSize: const Size(48, 52),
-              backgroundColor: tone,
-            ),
-            onPressed: submit,
-            child: Text(action),
-          );
+    final button = TextButton(
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(48, 52),
+        foregroundColor: Color.lerp(tone, p.text, .55),
+        textStyle: const TextStyle(
+          fontFamily: 'sans-serif',
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      onPressed: saving ? null : () => save(type),
+      child: Text(action),
+    );
     return Container(
       margin: const EdgeInsets.only(top: 16),
       padding: const EdgeInsets.all(AppLayout.cardInset),
@@ -1319,22 +1311,21 @@ class _EntrySheetState extends State<EntrySheet> {
               ],
             ),
           ],
-          if (type != EntryType.setBalance) ...[
+          if (preview(type, total) case final result?) ...[
             const SizedBox(height: 8),
-            Text(
-              preview(type, total),
-              style: TextStyle(
-                color: controller.text.isEmpty ? p.muted : p.text,
-                fontSize: 13,
-              ),
-            ),
+            Text(result, style: TextStyle(color: p.text, fontSize: 13)),
           ],
         ],
       ),
     );
   }
 
-  String preview(EntryType type, int total) {
+  String? preview(EntryType type, int total) {
+    if (type == EntryType.setBalance ||
+        controllers[type.index].text.isEmpty ||
+        (issue != null && issueType == type)) {
+      return null;
+    }
     try {
       final amount = parseMoney(controllers[type.index].text);
       final next = priorBalance + (type == EntryType.deduct ? -amount : amount);
@@ -1343,7 +1334,7 @@ class _EntrySheetState extends State<EntrySheet> {
           ? '预计剩余 ¥${money(next)}'
           : '预计剩余 ¥${money(next)} · 总预算 ¥${money(total - (widget.existing?.type == EntryType.increase ? widget.existing!.amount : 0) + amount)}';
     } catch (_) {
-      return type == EntryType.deduct ? '输入金额后显示预计剩余' : '增加金额同时计入余额和本月总预算';
+      return null;
     }
   }
 }
@@ -1683,7 +1674,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.1.1\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.1.2\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),
