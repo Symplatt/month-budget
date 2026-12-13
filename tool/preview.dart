@@ -1,7 +1,6 @@
 import 'package:month_budget/balance_chart.dart';
 
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -118,7 +117,7 @@ void main() {
         key: boundary,
         child: ListenableBuilder(
           listenable: store,
-          builder: (_, __) => MaterialApp(
+          builder: (_, _) => MaterialApp(
             theme: Palette.all[store.theme].theme,
             debugShowCheckedModeBanner: false,
             locale: const Locale('zh', 'CN'),
@@ -155,6 +154,29 @@ void main() {
       }
       expect(find.text('添加数据').hitTestable(), findsOneWidget);
       if (size.height == 640) await capture('home-short');
+      if (size.height == 640 || size.height == 844) {
+        final scroll = find.byType(SingleChildScrollView).first;
+        final position = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
+        await tester.drag(scroll, const Offset(0, -56));
+        await capture(size.height == 640 ? 'budget-short' : 'budget');
+        expect(position.pixels, closeTo(position.viewportDimension, .1));
+        final top = find.byTooltip('返回顶部');
+        expect(top, findsOneWidget);
+        await tester.drag(scroll, const Offset(0, 56));
+        await tester.pumpAndSettle();
+        expect(position.pixels, 0);
+        position.jumpTo(position.maxScrollExtent);
+        await capture(size.height == 640 ? 'records-short' : 'records');
+        expect(
+          tester.getBottomLeft(find.byType(ListTile).last).dy,
+          lessThan(tester.getTopLeft(top).dy),
+        );
+        await tester.tap(top);
+        await tester.pumpAndSettle();
+        expect(position.pixels, 0);
+      }
       expect(tester.takeException(), isNull);
     }
     tester.view.physicalSize = const Size(390, 844);
@@ -166,7 +188,7 @@ void main() {
       ),
     );
     await capture('chart-tooltip');
-    expect(find.byTooltip('关闭数据浮窗'), findsOneWidget);
+    expect(find.textContaining('实际余额 ¥'), findsOneWidget);
     await tester.tapAt(
       tester.getTopLeft(
             find.byWidgetPredicate(
@@ -177,22 +199,22 @@ void main() {
           const Offset(12, 200),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('关闭数据浮窗'), findsNothing);
+    expect(find.textContaining('实际余额 ¥'), findsNothing);
     await tester.tap(
       find.byWidgetPredicate(
         (widget) => widget is CustomPaint && widget.painter is ChartPainter,
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('关闭数据浮窗'), findsOneWidget);
+    expect(find.textContaining('实际余额 ¥'), findsOneWidget);
     await tester.tap(find.text('添加数据'));
     await capture('entry');
-    expect(find.byTooltip('关闭数据浮窗'), findsNothing);
+    expect(find.textContaining('实际余额 ¥'), findsNothing);
     await tester.tap(find.text('−20'));
     await tester.pump();
     expect(find.text('20.00'), findsOneWidget);
-    await tester.ensureVisible(find.text('确认扣除'));
-    await tester.tap(find.text('确认扣除'));
+    await tester.showKeyboard(find.byType(TextField).at(1));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(MonthStats(key, store.data(key)).balance, 148000);
     final restored = BudgetStore();

@@ -66,8 +66,9 @@ class _BalanceChartState extends State<BalanceChart> {
                   onPointerDown: (event) => chartPointer = event.pointer,
                   child: GestureDetector(
                     onTapDown: (d) {
-                      if (chartPointer != dismissedPointer)
+                      if (chartPointer != dismissedPointer) {
                         select(d.localPosition);
+                      }
                     },
                     onHorizontalDragUpdate: (d) => select(d.localPosition),
                     child: SizedBox(
@@ -114,37 +115,36 @@ class _BalanceChartState extends State<BalanceChart> {
                       '计划余额 ¥${s.planned(point.hour)}',
                       '节余 / 超支 ¥${s.surplus(point.hour, point.cents)}',
                     ];
-              TextPainter measure(
-                String text, {
-                double width = double.infinity,
-              }) {
-                return TextPainter(
+              const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
+              const headingGap = 4.0;
+              Size measure(String text, {double width = double.infinity}) {
+                final painter = TextPainter(
                   text: TextSpan(text: text, style: popupStyle),
                   textDirection: Directionality.of(context),
                   textScaler: MediaQuery.textScalerOf(context),
                 )..layout(maxWidth: width);
+                final size = painter.size;
+                painter.dispose();
+                return size;
               }
 
-              // Measure the visible content; the close control keeps its 48 dp target.
-              final contentWidth = details.fold<double>(
+              final lines = [heading, ...details];
+              final contentWidth = lines.fold<double>(
                 0,
                 (width, text) => math.max(width, measure(text).width),
               );
               final popupWidth = math.min(
-                math.max(contentWidth, measure(heading).width + 48) + 24,
+                contentWidth.ceilToDouble() + padding.horizontal,
                 box.maxWidth - 16,
               );
-              final headingHeight = math.max(
-                48.0,
-                measure(heading, width: math.max(1, popupWidth - 72)).height,
-              );
-              final contentHeight = details.fold<double>(
+              final textWidth = math.max(1.0, popupWidth - padding.horizontal);
+              final contentHeight = lines.fold<double>(
                 0,
                 (height, text) =>
-                    height + measure(text, width: popupWidth - 24).height,
+                    height + measure(text, width: textWidth).height,
               );
               final popupHeight = math.min(
-                24 + headingHeight + contentHeight,
+                padding.vertical + headingGap + contentHeight,
                 box.maxHeight - 16,
               );
               final ceiling = ChartPainter.maximumY(s);
@@ -238,28 +238,15 @@ class _BalanceChartState extends State<BalanceChart> {
                             constraints: BoxConstraints(maxHeight: popupHeight),
                             child: SingleChildScrollView(
                               child: Padding(
-                                padding: const EdgeInsets.all(12),
+                                padding: padding,
                                 child: DefaultTextStyle(
                                   style: popupStyle,
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Row(
-                                        children: [
-                                          Expanded(child: Text(heading)),
-                                          IconButton(
-                                            tooltip: '关闭数据浮窗',
-                                            onPressed: () =>
-                                                setState(() => selected = null),
-                                            icon: const Icon(
-                                              Icons.close,
-                                              color: Colors.white,
-                                              size: 16,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                      Text(heading),
+                                      const SizedBox(height: headingGap),
                                       for (final detail in details)
                                         Text(detail),
                                     ],

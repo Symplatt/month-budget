@@ -103,6 +103,151 @@ TextStyle numberStyle(double size, {Color? color}) => TextStyle(
   color: color,
 );
 
+class _DashboardScroll extends StatefulWidget {
+  final double height;
+  final Widget overview;
+  final Widget budget;
+  final List<Widget> records;
+
+  const _DashboardScroll({
+    required this.height,
+    required this.overview,
+    required this.budget,
+    required this.records,
+  });
+
+  @override
+  State<_DashboardScroll> createState() => _DashboardScrollState();
+}
+
+class _DashboardScrollState extends State<_DashboardScroll> {
+  final controller = ScrollController();
+  final recordsKey = GlobalKey();
+  bool dragging = false;
+  bool showTop = false;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void moveTo(double offset) {
+    controller.animateTo(
+      offset,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  bool onScroll(ScrollNotification event) {
+    if (event.depth != 0) return false;
+    if (event is ScrollUpdateNotification) {
+      // Decide once per drag so scrolling up a long list stays continuous.
+      final firstDrag = !dragging && event.dragDetails != null;
+      dragging = event.dragDetails != null;
+      if (firstDrag) {
+        final delta = event.scrollDelta ?? 0;
+        final start = event.metrics.pixels - delta;
+        if (start < widget.height - 0.01 && delta > 0) {
+          moveTo(widget.height);
+        } else if (start < 2 * widget.height && delta < 0) {
+          moveTo(0);
+        }
+      }
+      checkRecords();
+    } else if (event is ScrollEndNotification) {
+      dragging = false;
+      // A fling from deep in the history can end between pages.
+      if (event.metrics.pixels > 0 &&
+          event.metrics.pixels < widget.height - 0.01) {
+        scheduleMicrotask(() {
+          if (mounted && !controller.position.isScrollingNotifier.value) {
+            moveTo(0);
+          }
+        });
+      }
+    }
+    return false;
+  }
+
+  void checkRecords() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final records =
+          recordsKey.currentContext!.findRenderObject()! as RenderBox;
+      final top = records
+          .localToGlobal(Offset.zero, ancestor: context.findRenderObject())
+          .dy;
+      final visible = top < widget.height && top + records.size.height > 0;
+      if (visible != showTop) setState(() => showTop = visible);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    checkRecords();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: onScroll,
+          child: SingleChildScrollView(
+            controller: controller,
+            physics: const ClampingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppLayout.pageInset,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                widget.overview,
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: widget.height),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      widget.budget,
+                      const SizedBox(height: 24),
+                      Column(
+                        key: recordsKey,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: widget.records,
+                      ),
+                      const SizedBox(height: AppLayout.recordsBottomGap),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          right: AppLayout.pageInset,
+          bottom: AppLayout.pageInset,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 160),
+            child: showTop
+                ? SizedBox.square(
+                    dimension: AppLayout.topButtonSize,
+                    child: FloatingActionButton(
+                      tooltip: '返回顶部',
+                      shape: const CircleBorder(),
+                      elevation: 2,
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                      onPressed: () => moveTo(0),
+                      child: const Icon(Icons.vertical_align_top_rounded),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class HomePage extends StatefulWidget {
   final BudgetStore store;
   const HomePage({super.key, required this.store});
@@ -254,7 +399,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final s = MonthStats(keyMonth, store.data(keyMonth));
     final date = monthDate(keyMonth), ended = s.ended(DateTime.now());
-    final surplus = s.surplus(s.hour, s.balance);
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -307,120 +451,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               horizontal: AppLayout.cardInset,
               vertical: compact ? 8 : 16,
             );
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppLayout.pageInset,
-                0,
-                AppLayout.pageInset,
-                28,
-              ),
-              children: [
-                SizedBox(
-                  height: viewport.maxHeight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: AppLayout.firstPageGap,
-                    ),
-                    child: Column(
-                      children: [
-                        monthNavigation(date),
-                        const SizedBox(height: 8),
-                        Expanded(
-                          child: Flex(
-                            direction: wide ? Axis.horizontal : Axis.vertical,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                flex: 36,
-                                child: balanceCard(s, ended, compact, inset),
-                              ),
-                              SizedBox(
-                                height: wide ? 0 : 12,
-                                width: wide ? 12 : 0,
-                              ),
-                              Expanded(
-                                flex: 64,
-                                child: panel(
-                                  p,
-                                  BalanceChart(stats: s, palette: p),
-                                  padding: inset,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+            return _DashboardScroll(
+              height: viewport.maxHeight,
+              overview: SizedBox(
+                height: viewport.maxHeight,
+                child: Padding(
+                  padding: const EdgeInsets.only(
+                    bottom: AppLayout.firstPageGap,
                   ),
-                ),
-                panel(
-                  p,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Column(
                     children: [
-                      const Text(
-                        '预算执行',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
+                      monthNavigation(date),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: Flex(
+                          direction: wide ? Axis.horizontal : Axis.vertical,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              flex: 36,
+                              child: balanceCard(s, ended, compact, inset),
+                            ),
+                            SizedBox(
+                              height: wide ? 0 : 12,
+                              width: wide ? 12 : 0,
+                            ),
+                            Expanded(
+                              flex: 64,
+                              child: panel(
+                                p,
+                                BalanceChart(stats: s, palette: p),
+                                padding: inset,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Icon(
-                            surplus.startsWith('-')
-                                ? Icons.trending_down_rounded
-                                : Icons.trending_up_rounded,
-                            color: surplus.startsWith('-') ? p.bad : p.good,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              surplus.startsWith('-') ? '累计超支' : '累计节余',
-                            ),
-                          ),
-                          Text(
-                            '¥ ${surplus.replaceFirst('-', '')}',
-                            style: numberStyle(
-                              21,
-                              color: surplus.startsWith('-') ? p.bad : p.good,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: s.total == 0
-                              ? 0
-                              : (s.balance / s.total).clamp(0, 1),
-                          minHeight: 6,
-                          backgroundColor: p.background,
-                          color: p.accent,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      stat('初始生活费', '¥ ${money(s.month.initial)}'),
-                      stat('累计额外生活费', '¥ ${money(s.extra)}'),
-                      stat('累计消费', '¥ ${money(s.total - s.balance)}'),
-                      stat(
-                        '生活费剩余比例',
-                        s.total == 0
-                            ? '—'
-                            : '${ratio(s.balance * 100, s.total)}%',
-                      ),
-                      stat(
-                        '剩余预算时间',
-                        ended ? '已结束' : '${ratio(s.remainingHours, 24)} 天',
-                      ),
-                      stat('初始每日预算', '¥ ${ratio(s.total, s.days * 100)}'),
-                      stat('当前计划余额', '¥ ${s.planned(s.hour)}'),
                     ],
                   ),
                 ),
-                const SizedBox(height: 24),
+              ),
+              budget: budgetExecution(s),
+              records: [
                 Row(
                   children: [
                     const Text(
@@ -673,25 +745,124 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     padding: inset,
   );
 
-  Widget stat(String name, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(name, style: TextStyle(color: p.muted, fontSize: 13)),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontSize: 13,
-              fontFeatures: [FontFeature.tabularFigures()],
+  Widget budgetExecution(MonthStats s) {
+    final now = DateTime.now();
+    final totalMinutes = s.days * 24 * 60;
+    final elapsed = ((now.day - 1) * 24 + now.hour) * 60 + now.minute;
+    final remaining = s.ended(now) ? 0 : totalMinutes - elapsed;
+    final surplus = s.surplus(s.hour, s.balance);
+    final over = surplus.startsWith('-');
+
+    Widget pair(String left, String value, String right, String other) =>
+        Column(
+          children: [
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(child: statLabel(left)),
+                const SizedBox(width: 12),
+                Expanded(child: statLabel(right, rightAlign: true)),
+              ],
             ),
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(child: statValue(value)),
+                const SizedBox(width: 12),
+                Expanded(child: statValue(other, rightAlign: true)),
+              ],
+            ),
+          ],
+        );
+
+    return panel(
+      p,
+      Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  '预算执行',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    statLabel(over ? '累计超支' : '累计节余', rightAlign: true),
+                    const SizedBox(height: 4),
+                    statValue(
+                      '¥ ${surplus.replaceFirst('-', '')}',
+                      rightAlign: true,
+                      color: over ? p.bad : p.good,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          pair(
+            '初始生活费',
+            '¥ ${money(s.month.initial)}',
+            '累计额外生活费',
+            '¥ ${money(s.extra)}',
+          ),
+          pair(
+            '累计消费',
+            '¥ ${money(s.total - s.balance)}',
+            '剩余预算时间',
+            s.ended(now) ? '已结束' : '${ratio(s.remainingHours, 24)} 天',
+          ),
+          pair(
+            '生活费剩余比例',
+            s.total == 0 ? '—' : '${ratio(s.balance * 100, s.total)}%',
+            '本月天数剩余比例',
+            '${ratio(remaining * 100, totalMinutes)}%',
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: statBar(
+                  s.total == 0 ? 0 : s.balance / s.total,
+                  p.accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: statBar(remaining / totalMinutes, p.plan)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget statLabel(String label, {bool rightAlign = false}) => Text(
+    label,
+    textAlign: rightAlign ? TextAlign.right : TextAlign.left,
+    style: TextStyle(color: p.muted, fontSize: 13),
+  );
+
+  Widget statValue(String value, {bool rightAlign = false, Color? color}) =>
+      Align(
+        alignment: rightAlign ? Alignment.centerRight : Alignment.centerLeft,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, style: numberStyle(20, color: color)),
         ),
-      ],
-    ),
+      );
+
+  Widget statBar(double fraction, Color color) => LinearProgressIndicator(
+    value: fraction.clamp(0, 1),
+    minHeight: 6,
+    borderRadius: BorderRadius.circular(6),
+    backgroundColor: p.background,
+    color: color,
   );
 }
 
@@ -714,6 +885,7 @@ class _EntrySheetState extends State<EntrySheet> {
   late DateTime time;
   bool saving = false;
   String? issue;
+  EntryType? issueType;
   Palette get p => Palette.all[widget.store.theme];
   @override
   void initState() {
@@ -761,6 +933,7 @@ class _EntrySheetState extends State<EntrySheet> {
   }
 
   Future<void> save(EntryType type) async {
+    if (saving) return;
     try {
       final amount = parseMoney(
         controllers[type.index].text,
@@ -785,6 +958,7 @@ class _EntrySheetState extends State<EntrySheet> {
       if (mounted) {
         setState(() {
           saving = false;
+          issueType = type;
           issue = errorMessage(e);
         });
       }
@@ -811,7 +985,11 @@ class _EntrySheetState extends State<EntrySheet> {
     );
     if (yes != true) return;
     try {
-      setState(() => saving = true);
+      setState(() {
+        saving = true;
+        issueType = null;
+        issue = null;
+      });
       await widget.store.deleteEntry(widget.month, widget.existing!);
       if (mounted) {
         Navigator.pop(context);
@@ -846,10 +1024,7 @@ class _EntrySheetState extends State<EntrySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final total = MonthStats(
-      widget.month,
-      widget.store.data(widget.month),
-    ).total;
+    final stats = MonthStats(widget.month, widget.store.data(widget.month));
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ConstrainedBox(
@@ -884,15 +1059,36 @@ class _EntrySheetState extends State<EntrySheet> {
                   ),
                 ],
               ),
-              Text(
-                '当前剩余 ¥${money(MonthStats(widget.month, widget.store.data(widget.month)).balance)}',
-                style: TextStyle(color: p.muted),
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('当前剩余', style: TextStyle(color: p.muted)),
+                  Text(
+                    '¥${money(stats.balance)}',
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: p.text,
+                        backgroundColor: p.background,
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        side: BorderSide(color: p.muted.withValues(alpha: .15)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                       onPressed: saving ? null : pickDate,
                       icon: const Icon(Icons.calendar_today_outlined, size: 18),
                       label: Text('${time.month} 月 ${time.day} 日'),
@@ -902,7 +1098,17 @@ class _EntrySheetState extends State<EntrySheet> {
                   Expanded(
                     child: DropdownButtonFormField<int>(
                       initialValue: time.hour,
+                      isExpanded: true,
+                      alignment: Alignment.center,
+                      style: TextStyle(
+                        fontFamily: 'sans-serif',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: p.text,
+                      ),
                       decoration: const InputDecoration(
+                        constraints: BoxConstraints(minHeight: 48),
+                        prefixIcon: Icon(Icons.schedule_rounded, size: 18),
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 8,
@@ -934,91 +1140,11 @@ class _EntrySheetState extends State<EntrySheet> {
                 '该时点扣除前余额 ¥${money(priorBalance)}',
                 style: TextStyle(fontSize: 12, color: p.muted),
               ),
-              if (issue != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    issue!,
-                    style: TextStyle(color: p.bad, fontSize: 13),
-                  ),
-                ),
               for (final type in EntryType.values)
-                if (widget.existing == null ||
-                    widget.existing!.type == type) ...[
-                  const SizedBox(height: 24),
-                  Text(
-                    type == EntryType.setBalance
-                        ? '直接填写剩余金额'
-                        : type == EntryType.deduct
-                        ? '扣除一笔金额'
-                        : '增加额外生活费',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: type == EntryType.increase ? p.muted : null,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: controllers[type.index],
-                    enabled: !saving,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: '0.00',
-                      suffixText: '元',
-                      labelText: type == EntryType.setBalance
-                          ? '剩余金额'
-                          : type == EntryType.deduct
-                          ? '扣除金额'
-                          : '增加金额',
-                    ),
-                  ),
-                  if (type == EntryType.deduct) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: widget.store.quick
-                          .map(
-                            (v) => ActionChip(
-                              label: Text('−${money(v).replaceAll('.00', '')}'),
-                              onPressed: saving
-                                  ? null
-                                  : () => setState(
-                                      () => controllers[1].text = money(v),
-                                    ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  ],
-                  if (type != EntryType.setBalance)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text(
-                        preview(type, total),
-                        style: TextStyle(color: p.muted, fontSize: 12),
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: type == EntryType.increase
-                        ? OutlinedButton(
-                            onPressed: saving ? null : () => save(type),
-                            child: const Text('确认增加'),
-                          )
-                        : FilledButton.tonal(
-                            onPressed: saving ? null : () => save(type),
-                            child: Text(
-                              type == EntryType.setBalance ? '确认更新' : '确认扣除',
-                            ),
-                          ),
-                  ),
-                ],
+                if (widget.existing == null || widget.existing!.type == type)
+                  _entrySection(type, stats.total),
+              if (issue != null && issueType == null)
+                Text(issue!, style: TextStyle(color: p.bad)),
               if (widget.existing != null) ...[
                 const SizedBox(height: 24),
                 Center(
@@ -1032,6 +1158,178 @@ class _EntrySheetState extends State<EntrySheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _entrySection(EntryType type, int total) {
+    final (title, label, action, icon, tone) = switch (type) {
+      EntryType.setBalance => (
+        '直接填写剩余金额',
+        '剩余金额',
+        '确认更新',
+        Icons.account_balance_wallet_outlined,
+        p.accent,
+      ),
+      EntryType.deduct => (
+        '扣除一笔金额',
+        '扣除金额',
+        '确认扣除',
+        Icons.remove_circle_outline,
+        p.plan,
+      ),
+      EntryType.increase => (
+        '增加额外生活费',
+        '增加金额',
+        '确认增加',
+        Icons.add_circle_outline,
+        p.muted,
+      ),
+    };
+    final secondary = type == EntryType.increase;
+    final controller = controllers[type.index];
+    final input = TextField(
+      controller: controller,
+      enabled: !saving,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => save(type),
+      onChanged: (_) => setState(() => issue = null),
+      style: TextStyle(
+        fontFamily: 'sans-serif',
+        color: p.text,
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+      ),
+      decoration: InputDecoration(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+        constraints: const BoxConstraints(minHeight: 52),
+        fillColor: p.card,
+        hintText: '0.00',
+        suffixText: '元',
+        labelText: label,
+        labelStyle: TextStyle(color: p.muted, fontSize: 14),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: tone, width: 1.5),
+        ),
+      ),
+    );
+    final submit = saving ? null : () => save(type);
+    final button = secondary
+        ? OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              minimumSize: const Size(48, 52),
+              foregroundColor: p.text,
+              textStyle: const TextStyle(
+                fontFamily: 'sans-serif',
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+              side: BorderSide(color: tone.withValues(alpha: .5)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            onPressed: submit,
+            child: Text(action),
+          )
+        : FilledButton(
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              minimumSize: const Size(48, 52),
+              backgroundColor: tone,
+            ),
+            onPressed: submit,
+            child: Text(action),
+          );
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(AppLayout.cardInset),
+      decoration: BoxDecoration(
+        color: secondary ? p.background : tone.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 20, color: tone),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: secondary ? p.muted : p.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
+              if (constraints.maxWidth < 240 * scale) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [input, const SizedBox(height: 8), button],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: input),
+                  const SizedBox(width: 12),
+                  button,
+                ],
+              );
+            },
+          ),
+          if (issue != null && issueType == type)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(issue!, style: TextStyle(color: p.bad, fontSize: 13)),
+            ),
+          if (type == EntryType.deduct) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final v in widget.store.quick)
+                  ActionChip(
+                    backgroundColor: p.card,
+                    side: BorderSide.none,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    label: Text('−${money(v).replaceAll('.00', '')}'),
+                    onPressed: saving
+                        ? null
+                        : () => setState(() {
+                            issue = null;
+                            controller.text = money(v);
+                          }),
+                  ),
+              ],
+            ),
+          ],
+          if (type != EntryType.setBalance) ...[
+            const SizedBox(height: 8),
+            Text(
+              preview(type, total),
+              style: TextStyle(
+                color: controller.text.isEmpty ? p.muted : p.text,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1385,7 +1683,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.1.0\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.1.1\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),
