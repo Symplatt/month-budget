@@ -173,6 +173,19 @@ void main() {
           tester.getBottomLeft(find.byType(ListTile).last).dy,
           lessThan(tester.getTopLeft(top).dy),
         );
+        if (size.height == 640) {
+          final start = position.pixels;
+          final drag = await tester.startGesture(tester.getCenter(scroll));
+          await drag.moveBy(const Offset(0, 24));
+          await tester.pump();
+          final engaged = position.pixels;
+          await drag.moveBy(const Offset(0, 48));
+          await tester.pump();
+          await drag.up();
+          await capture('partial-budget');
+          expect(position.pixels, closeTo(engaged - 48, .1));
+          expect(position.pixels, greaterThan(start - 73));
+        }
         await tester.tap(top);
         await tester.pumpAndSettle();
         expect(position.pixels, 0);

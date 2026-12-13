@@ -103,6 +103,22 @@ TextStyle numberStyle(double size, {Color? color}) => TextStyle(
   color: color,
 );
 
+class _DashboardPhysics extends ClampingScrollPhysics {
+  const _DashboardPhysics({super.parent});
+
+  @override
+  _DashboardPhysics applyTo(ScrollPhysics? ancestor) =>
+      _DashboardPhysics(parent: buildParent(ancestor));
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) => position.outOfRange
+      ? super.createBallisticSimulation(position, velocity)
+      : null;
+}
+
 class _DashboardScroll extends StatefulWidget {
   final double height;
   final Widget overview;
@@ -122,8 +138,10 @@ class _DashboardScroll extends StatefulWidget {
 
 class _DashboardScrollState extends State<_DashboardScroll> {
   final controller = ScrollController();
+  final budgetKey = GlobalKey();
   final recordsKey = GlobalKey();
-  bool dragging = false;
+  bool canPageBack = false;
+  bool canPageForward = false;
   bool showTop = false;
 
   @override
@@ -140,33 +158,33 @@ class _DashboardScrollState extends State<_DashboardScroll> {
     );
   }
 
+  void beginGesture(PointerDownEvent event) {
+    // Only the card bounds at touch-down count, even if the drag reveals it.
+    final card = budgetKey.currentContext!.findRenderObject()! as RenderBox;
+    final top = card
+        .localToGlobal(Offset.zero, ancestor: context.findRenderObject())
+        .dy;
+    canPageBack =
+        top >= -0.01 && top + card.size.height <= widget.height + 0.01;
+    canPageForward =
+        controller.offset == 0 ||
+        (canPageBack && controller.offset < widget.height - 0.01);
+  }
+
   bool onScroll(ScrollNotification event) {
     if (event.depth != 0) return false;
     if (event is ScrollUpdateNotification) {
-      // Decide once per drag so scrolling up a long list stays continuous.
-      final firstDrag = !dragging && event.dragDetails != null;
-      dragging = event.dragDetails != null;
-      if (firstDrag) {
+      if (event.dragDetails != null) {
         final delta = event.scrollDelta ?? 0;
-        final start = event.metrics.pixels - delta;
-        if (start < widget.height - 0.01 && delta > 0) {
+        if (canPageForward && delta > 0) {
           moveTo(widget.height);
-        } else if (start < 2 * widget.height && delta < 0) {
+        } else if (canPageBack && delta < 0) {
           moveTo(0);
         }
+        canPageForward = false;
+        canPageBack = false;
       }
       checkRecords();
-    } else if (event is ScrollEndNotification) {
-      dragging = false;
-      // A fling from deep in the history can end between pages.
-      if (event.metrics.pixels > 0 &&
-          event.metrics.pixels < widget.height - 0.01) {
-        scheduleMicrotask(() {
-          if (mounted && !controller.position.isScrollingNotifier.value) {
-            moveTo(0);
-          }
-        });
-      }
     }
     return false;
   }
@@ -191,35 +209,38 @@ class _DashboardScrollState extends State<_DashboardScroll> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        NotificationListener<ScrollNotification>(
-          onNotification: onScroll,
-          child: SingleChildScrollView(
-            controller: controller,
-            physics: const ClampingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppLayout.pageInset,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                widget.overview,
-                ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: widget.height),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      widget.budget,
-                      const SizedBox(height: 24),
-                      Column(
-                        key: recordsKey,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: widget.records,
-                      ),
-                      const SizedBox(height: AppLayout.recordsBottomGap),
-                    ],
+        Listener(
+          onPointerDown: beginGesture,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: onScroll,
+            child: SingleChildScrollView(
+              controller: controller,
+              physics: const _DashboardPhysics(),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppLayout.pageInset,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  widget.overview,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: widget.height),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        KeyedSubtree(key: budgetKey, child: widget.budget),
+                        const SizedBox(height: 24),
+                        Column(
+                          key: recordsKey,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: widget.records,
+                        ),
+                        const SizedBox(height: AppLayout.recordsBottomGap),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1674,7 +1695,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.1.2\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.1.3\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

@@ -132,15 +132,15 @@
 - 项目名称 `MonthBudget`，目录 `E:\work-space\month-budget`；Dart 工程名 `month_budget`，应用显示名“月底不吃土”。
 - 技术栈：Flutter 3.47.5、Dart 3.13.4，Android Kotlin 平台通道。依赖由 `pubspec.yaml` 与 `pubspec.lock` 管理；使用 SDK 自带 Material 和中文本地化，无后端、业务端口或账号配置。
 - `lib/model.dart` 管理整数分、历史重算和持久化；`lib/main.dart` 为页面及录入；`lib/balance_chart.dart` 为图表；`lib/palette.dart` 为主题；`android/` 包含平台、构建与原子文件写入代码。
-- 当前版本 `1.1.2+7`；Android `versionCode` 随构建号递增；Tag 约定 `vMAJOR.MINOR.PATCH`。本地 Git 使用 main 分支；仓库为公有 Symplatt/month-budget。每次软件更新完成后提交并 Push 最新源码，创建对应版本 Tag 与 Release，上传常规安卓手机使用的 ARM64 APK。
+- 当前版本 `1.1.3+8`；Android `versionCode` 随构建号递增；Tag 约定 `vMAJOR.MINOR.PATCH`。本地 Git 使用 main 分支；仓库为公有 Symplatt/month-budget。每次软件更新完成后提交并 Push 最新源码，创建对应版本 Tag 与 Release，上传常规安卓手机使用的 ARM64 APK。
 - 平台为 Android ARM64，最低 API 24、目标与编译 API 36；应用包名 `cn.symplatt.month_budget`。iOS 暂不在当前构建范围。
 - 构建使用 NDK 28.2.13676358、AGP 8.11.1、Kotlin 2.2.20、Gradle 8.14；这些版本是当前已验证组合。构建工具路径属于本机配置，不提交 `local.properties`。
 - 运行：`flutter pub get`、`flutter run`。相关验证：`dart analyze lib`、`flutter test test/widget_test.dart`。只按改动需要执行，不默认每轮全量检查。
 - 调试构建：`flutter build apk --debug --target-platform android-arm64`；正式构建：`flutter build apk --release --target-platform android-arm64`。
-- 正式签名使用项目独立的 `.signing/release.jks` 和 `android/key.properties`，两者均忽略提交。不得重新生成并替换已有正式密钥，避免破坏覆盖升级兼容性。
+- 正式签名使用项目独立的 `.signing/release.jks` 和 `android/key.properties`，两者均忽略提交。自 1.1.2 起沿用证书 SHA-256 a37a7ed97af8c85fd85dd61e607b6a825807f5af1ef7a51e8be61c234d1b8e60。签名前核对证书，文件缺失时优先从本机用户目录的 MonthBudget 签名备份恢复，不得自行换签。
 - 数据在 Android 应用私有目录 `files/budget-v1.json`，结构版本 1，通过 AtomicFile 事务写入。文件包含全部月份、记录、创建序号、初始默认预算、主题、快捷金额及其顺序；写失败须回滚内存，读取失败不得静默重置。
 - 第一次安装没有本应用数据时确认包名未占用即可；已有安装升级或迁移前必须确认上述完整数据及配置的有效备份或其他可恢复方式。正式包默认不可用 `run-as` 导出，不能把调试包方法当作正式包备份已完成；无法取得所需备份时说明实际限制。不得卸载清除数据。
-- 手机设备与安装范围由当次用户要求确定。用户拔掉手机时继续代码、本地检查和构建，停止真机操作；不得将手机连接作为继续开发的前提。
+- 今后安装到手机一律使用项目正式密钥签名的 ARM64 Release 包，默认保留数据覆盖升级。调试包仅用于开发，不安装到手机。手机设备与安装范围由当次用户要求确定。用户拔掉手机时继续代码、本地检查和构建，停止真机操作；不得将手机连接作为继续开发的前提。
 - `tool/preview.dart` 通过本地 Flutter 引擎渲染实际组件，示例数据只用于预览，字体路径按本机配置。输出 `preview/` 不提交；必须区分本地渲染与真机截图、模拟存储与 Android 文件落盘验证。
 - APK 放在 `deliverables/MonthBudget-版本号-arm64.apk`，同目录保存 SHA-256；`deliverables/` 不提交。用 aapt/apksigner 核验包名、版本、API、架构和签名。
 - 首次使用由用户填写预算，不预置虚构数据。无记录时以月初初始预算为规划基点。历史更改若导致任何后续扣除超额则拒绝整次更改，并指明冲突记录，原数据保持不变。
