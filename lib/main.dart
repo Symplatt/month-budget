@@ -785,65 +785,56 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final remaining = s.ended(now) ? 0 : totalMinutes - elapsed;
     final surplus = s.surplus(s.hour, s.balance);
     final over = surplus.startsWith('-');
+    const balanceRatioLabel = '生活费剩余比例';
 
-    Widget pair(String left, String value, String right, String other) =>
-        Column(
+    Widget pair(
+      String left,
+      String value,
+      String right,
+      String other, {
+      Color? rightColor,
+    }) => Column(
+      children: [
+        const SizedBox(height: 16),
+        Row(
           children: [
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(child: statLabel(left)),
-                const SizedBox(width: 12),
-                Expanded(child: statLabel(right, rightAlign: true)),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(child: statValue(value)),
-                const SizedBox(width: 12),
-                Expanded(child: statValue(other, rightAlign: true)),
-              ],
+            Expanded(child: statLabel(left)),
+            const SizedBox(width: 12),
+            Expanded(child: statLabel(right, rightAlign: true)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(child: statValue(value)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: statValue(other, rightAlign: true, color: rightColor),
             ),
           ],
-        );
+        ),
+      ],
+    );
 
     return panel(
       p,
       Column(
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  '预算执行',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    statLabel(over ? '累计超支' : '累计节余', rightAlign: true),
-                    const SizedBox(height: 4),
-                    statValue(
-                      '¥ ${surplus.replaceFirst('-', '')}',
-                      rightAlign: true,
-                      color: over ? p.bad : p.good,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '预算执行',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
           ),
           pair(
-            '初始生活费',
-            '¥ ${money(s.month.initial)}',
             '累计额外生活费',
             '¥ ${money(s.extra)}',
+            over ? '累计超支' : (surplus == '0.00' ? '累计节余' : '当前盈余'),
+            '¥ ${surplus.replaceFirst('-', '')}',
+            rightColor: over ? p.bad : p.good,
           ),
           pair(
             '累计消费',
@@ -852,33 +843,62 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             s.ended(now) ? '已结束' : '${ratio(s.remainingHours, 24)} 天',
           ),
           pair(
-            '生活费剩余比例',
+            balanceRatioLabel,
             s.total == 0 ? '—' : '${ratio(s.balance * 100, s.total)}%',
             '本月天数剩余比例',
             '${ratio(remaining * 100, totalMinutes)}%',
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: statBar(
-                  s.total == 0 ? 0 : s.balance / s.total,
-                  p.accent,
+          Builder(
+            builder: (context) {
+              final painter = TextPainter(
+                text: TextSpan(
+                  text: balanceRatioLabel,
+                  style: DefaultTextStyle.of(context).style
+                      .merge(statLabelStyle),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: statBar(remaining / totalMinutes, p.plan)),
-            ],
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                locale: Localizations.localeOf(context),
+              )..layout();
+              final width = painter.width;
+              painter.dispose();
+
+              Widget bar(double value, Color color, Alignment alignment) =>
+                  Expanded(
+                    child: Align(
+                      alignment: alignment,
+                      child: SizedBox(
+                        width: width,
+                        child: statBar(value, color),
+                      ),
+                    ),
+                  );
+
+              return Row(
+                children: [
+                  bar(
+                    s.total == 0 ? 0 : s.balance / s.total,
+                    p.accent,
+                    Alignment.centerLeft,
+                  ),
+                  const SizedBox(width: 12),
+                  bar(remaining / totalMinutes, p.plan, Alignment.centerRight),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
   }
 
+  TextStyle get statLabelStyle => TextStyle(color: p.muted, fontSize: 13);
+
   Widget statLabel(String label, {bool rightAlign = false}) => Text(
     label,
     textAlign: rightAlign ? TextAlign.right : TextAlign.left,
-    style: TextStyle(color: p.muted, fontSize: 13),
+    style: statLabelStyle,
   );
 
   Widget statValue(String value, {bool rightAlign = false, Color? color}) =>
@@ -894,7 +914,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     value: fraction.clamp(0, 1),
     minHeight: 6,
     borderRadius: BorderRadius.circular(6),
-    backgroundColor: p.background,
+    backgroundColor: Color.alphaBlend(
+      Colors.black.withValues(alpha: .06),
+      p.background,
+    ),
     color: color,
   );
 }
@@ -1055,6 +1078,29 @@ class _EntrySheetState extends State<EntrySheet> {
     }
   }
 
+  double _pullDistance = 0;
+
+  // 短屏上滚动视图会接管纵向手势，只累计到顶后手指继续下拉的距离。
+  bool _handlePullDown(ScrollNotification notification) {
+    if (widget.existing != null || notification.depth != 0) return false;
+    if (notification is OverscrollNotification &&
+        notification.dragDetails != null &&
+        notification.overscroll < 0) {
+      _pullDistance -= notification.overscroll;
+    } else if (notification is ScrollEndNotification) {
+      if (_pullDistance >= 80 &&
+          !saving &&
+          ModalRoute.isCurrentOf(context) == true) {
+        Navigator.pop(context);
+      }
+      _pullDistance = 0;
+    } else if (notification is ScrollStartNotification ||
+        notification is ScrollUpdateNotification) {
+      _pullDistance = 0;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final stats = MonthStats(widget.month, widget.store.data(widget.month));
@@ -1064,126 +1110,137 @@ class _EntrySheetState extends State<EntrySheet> {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * .88,
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppLayout.pageInset,
-            0,
-            AppLayout.pageInset,
-            28,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.existing == null ? '添加数据' : '编辑记录',
-                      style: const TextStyle(
-                        fontSize: 21,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _handlePullDown,
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppLayout.pageInset,
+              0,
+              AppLayout.pageInset,
+              28,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.existing == null ? '添加数据' : '编辑记录',
+                        style: const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (widget.existing != null)
+                      IconButton(
+                        tooltip: '关闭',
+                        onPressed: saving ? null : () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                  ],
+                ),
+                if (widget.existing == null) const SizedBox(height: 20),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('当前剩余', style: TextStyle(color: p.muted)),
+                    Text(
+                      '¥${money(stats.balance)}',
+                      style: TextStyle(
+                        color: p.text,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: '关闭',
-                    onPressed: saving ? null : () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('当前剩余', style: TextStyle(color: p.muted)),
-                  Text(
-                    '¥${money(stats.balance)}',
-                    style: TextStyle(
-                      color: p.text,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: p.text,
-                        backgroundColor: p.background,
-                        minimumSize: const Size(48, 48),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        side: BorderSide(color: p.muted.withValues(alpha: .15)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: saving ? null : pickDate,
-                      icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                      label: Text('${time.month} 月 ${time.day} 日'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: time.hour,
-                      isExpanded: true,
-                      alignment: Alignment.center,
-                      style: TextStyle(
-                        fontFamily: 'sans-serif',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: p.text,
-                      ),
-                      decoration: const InputDecoration(
-                        constraints: BoxConstraints(minHeight: 48),
-                        prefixIcon: Icon(Icons.schedule_rounded, size: 18),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                      ),
-                      items: List.generate(
-                        24,
-                        (h) => DropdownMenuItem(
-                          value: h,
-                          child: Text('${h.toString().padLeft(2, '0')}:00'),
-                        ),
-                      ),
-                      onChanged: saving
-                          ? null
-                          : (h) => setState(
-                              () => time = DateTime(
-                                time.year,
-                                time.month,
-                                time.day,
-                                h!,
-                              ),
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-              for (final type in EntryType.values)
-                if (widget.existing == null || widget.existing!.type == type)
-                  _entrySection(type, stats.total),
-              if (issue != null && issueType == null)
-                Text(issue!, style: TextStyle(color: p.bad)),
-              if (widget.existing != null) ...[
-                const SizedBox(height: 24),
-                Center(
-                  child: TextButton.icon(
-                    onPressed: saving ? null : delete,
-                    icon: Icon(Icons.delete_outline, color: p.bad),
-                    label: Text('删除记录', style: TextStyle(color: p.bad)),
-                  ),
+                  ],
                 ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: p.text,
+                          backgroundColor: p.background,
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          side: BorderSide(
+                            color: p.muted.withValues(alpha: .15),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: saving ? null : pickDate,
+                        icon: const Icon(
+                          Icons.calendar_today_outlined,
+                          size: 18,
+                        ),
+                        label: Text('${time.month} 月 ${time.day} 日'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: time.hour,
+                        isExpanded: true,
+                        alignment: Alignment.center,
+                        style: TextStyle(
+                          fontFamily: 'sans-serif',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: p.text,
+                        ),
+                        decoration: const InputDecoration(
+                          constraints: BoxConstraints(minHeight: 48),
+                          prefixIcon: Icon(Icons.schedule_rounded, size: 18),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                        ),
+                        items: List.generate(
+                          24,
+                          (h) => DropdownMenuItem(
+                            value: h,
+                            child: Text('${h.toString().padLeft(2, '0')}:00'),
+                          ),
+                        ),
+                        onChanged: saving
+                            ? null
+                            : (h) => setState(
+                                () => time = DateTime(
+                                  time.year,
+                                  time.month,
+                                  time.day,
+                                  h!,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+                for (final type in EntryType.values)
+                  if (widget.existing == null || widget.existing!.type == type)
+                    _entrySection(type, stats.total),
+                if (issue != null && issueType == null)
+                  Text(issue!, style: TextStyle(color: p.bad)),
+                if (widget.existing != null) ...[
+                  const SizedBox(height: 24),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: saving ? null : delete,
+                      icon: Icon(Icons.delete_outline, color: p.bad),
+                      label: Text('删除记录', style: TextStyle(color: p.bad)),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -1695,7 +1752,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.1.3\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.1.4\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),
