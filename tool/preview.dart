@@ -153,7 +153,18 @@ void main() {
         expect(balance.bottom, lessThan(chart.top));
       }
       expect(find.text('添加数据').hitTestable(), findsOneWidget);
-      if (size.height == 640) await capture('home-short');
+      final calendar = find.byTooltip('切换月份');
+      final center = tester.getCenter(calendar);
+      expect(center.dx, greaterThan(tester.getCenter(find.text('添加数据')).dx));
+      expect(center.dx, lessThan(tester.getCenter(find.byTooltip('设置')).dx));
+      if (size.height == 640) {
+        await capture('home-short');
+        await tester.tap(calendar);
+        await capture('calendar');
+        expect(find.text('选择需要查看的月份'), findsOneWidget);
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+      }
       if (size.height == 640 || size.height == 844) {
         final scroll = find.byType(SingleChildScrollView).first;
         final position = tester
@@ -185,6 +196,13 @@ void main() {
           await capture('partial-budget');
           expect(position.pixels, closeTo(engaged - 48, .1));
           expect(position.pixels, greaterThan(start - 73));
+          position.jumpTo(position.maxScrollExtent);
+          await tester.pump();
+          await tester.fling(scroll, const Offset(0, 80), 650);
+          final released = position.pixels;
+          await tester.pumpAndSettle();
+          expect(position.pixels, lessThan(released));
+          expect(position.pixels, greaterThan(0));
         }
         await tester.tap(top);
         await tester.pumpAndSettle();

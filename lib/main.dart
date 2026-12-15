@@ -103,22 +103,6 @@ TextStyle numberStyle(double size, {Color? color}) => TextStyle(
   color: color,
 );
 
-class _DashboardPhysics extends ClampingScrollPhysics {
-  const _DashboardPhysics({super.parent});
-
-  @override
-  _DashboardPhysics applyTo(ScrollPhysics? ancestor) =>
-      _DashboardPhysics(parent: buildParent(ancestor));
-
-  @override
-  Simulation? createBallisticSimulation(
-    ScrollMetrics position,
-    double velocity,
-  ) => position.outOfRange
-      ? super.createBallisticSimulation(position, velocity)
-      : null;
-}
-
 class _DashboardScroll extends StatefulWidget {
   final double height;
   final Widget overview;
@@ -215,7 +199,7 @@ class _DashboardScrollState extends State<_DashboardScroll> {
             onNotification: onScroll,
             child: SingleChildScrollView(
               controller: controller,
-              physics: const _DashboardPhysics(),
+              physics: const ClampingScrollPhysics(),
               padding: const EdgeInsets.symmetric(
                 horizontal: AppLayout.pageInset,
               ),
@@ -298,7 +282,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    timer = Timer.periodic(const Duration(minutes: 1), (_) => refreshMonth());
+    scheduleRefresh();
+  }
+
+  void scheduleRefresh() {
+    timer?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute + 1,
+    );
+    timer = Timer(next.difference(now), refreshMonth);
   }
 
   @override
@@ -314,6 +311,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> refreshMonth() async {
+    scheduleRefresh();
     final now = monthKey(DateTime.now());
     try {
       await store.ensureCurrent(DateTime.now());
@@ -430,13 +428,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final s = MonthStats(keyMonth, store.data(keyMonth));
+    final s = MonthStats(
+      keyMonth,
+      store.data(keyMonth),
+      asOf: store.months.containsKey(keyMonth) ? DateTime.now() : null,
+    );
     final date = monthDate(keyMonth), ended = s.ended(DateTime.now());
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          '月底不吃土',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '月底不吃土',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
+          ),
         ),
         titleSpacing: AppLayout.pageInset,
         actions: [
@@ -454,6 +459,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             onPressed: entrySheet,
             icon: const Icon(Icons.add_rounded, size: 19),
             label: const Text('添加数据'),
+          ),
+          IconButton(
+            tooltip: '切换月份',
+            onPressed: chooseMonth,
+            icon: Icon(Icons.calendar_month_outlined, size: 20, color: p.muted),
           ),
           IconButton(
             tooltip: '设置',
@@ -494,7 +504,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   child: Column(
                     children: [
-                      monthNavigation(date),
                       const SizedBox(height: 8),
                       Expanded(
                         child: Flex(
@@ -503,7 +512,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           children: [
                             Expanded(
                               flex: 36,
-                              child: balanceCard(s, ended, compact, inset),
+                              child: balanceCard(
+                                s,
+                                date,
+                                ended,
+                                compact,
+                                inset,
+                              ),
                             ),
                             SizedBox(
                               height: wide ? 0 : 12,
@@ -556,7 +571,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     p,
                     Column(
                       children: [
-                        for (final point in s.points.skip(1).toList().reversed)
+                        for (final point
+                            in s.manualPoints.skip(1).toList().reversed)
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(
@@ -611,47 +627,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget monthNavigation(DateTime date) => Row(
-    children: [
-      TextButton.icon(
-        style: TextButton.styleFrom(
-          foregroundColor: Color.lerp(p.text, p.muted, .60),
-          textStyle: const TextStyle(fontFamily: 'sans-serif', fontSize: 13),
-          padding: EdgeInsets.zero,
-          minimumSize: const Size(48, 48),
-        ),
-        onPressed: chooseMonth,
-        icon: const Icon(Icons.calendar_month_outlined, size: 18),
-        label: Text('${date.year} 年 ${date.month} 月'),
-      ),
-      const Spacer(),
-      IconButton(
-        tooltip: '上个月',
-        iconSize: 20,
-        disabledColor: p.muted.withValues(alpha: .36),
-        onPressed: date.year > 2000 || date.month > 1
-            ? () => setState(
-                () => keyMonth = monthKey(DateTime(date.year, date.month - 1)),
-              )
-            : null,
-        icon: const Icon(Icons.chevron_left),
-      ),
-      IconButton(
-        tooltip: '下个月',
-        iconSize: 20,
-        disabledColor: p.muted.withValues(alpha: .36),
-        onPressed: keyMonth.compareTo(monthKey(DateTime.now())) < 0
-            ? () => setState(
-                () => keyMonth = monthKey(DateTime(date.year, date.month + 1)),
-              )
-            : null,
-        icon: const Icon(Icons.chevron_right),
-      ),
-    ],
-  );
-
   Widget balanceCard(
     MonthStats s,
+    DateTime date,
     bool ended,
     bool compact,
     EdgeInsets inset,
@@ -675,11 +653,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ended ? '月末剩余金额' : '当前剩余金额',
                       style: TextStyle(color: p.muted, fontSize: 14),
                     ),
-                    const Spacer(),
-                    Icon(
-                      Icons.account_balance_wallet_outlined,
-                      color: p.accent,
-                      size: 18,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FittedBox(
+                        alignment: Alignment.centerRight,
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${date.year} 年 ${date.month} 月',
+                          style: TextStyle(color: p.muted, fontSize: 14),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -766,7 +749,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ? '添加数据前请先设置本月生活费'
                       : s.points.length == 1
                       ? '尚无余额记录 · 按月初预算规划'
-                      : '更新于 ${recordTime(s.points.last.entry!.time)}',
+                      : '更新于 ${recordTime(s.pointTime(s.points.last))}',
                   style: TextStyle(fontSize: 11, color: p.muted),
                 ),
               ],

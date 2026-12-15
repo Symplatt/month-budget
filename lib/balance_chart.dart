@@ -105,9 +105,10 @@ class _BalanceChartState extends State<BalanceChart> {
                 fontSize: 12,
                 height: 1.5,
               );
-              final heading = point?.entry == null
+              final heading =
+                  point == null || (point.hour == 0 && point.entry == null)
                   ? '月初预算'
-                  : recordTime(point!.entry!.time);
+                  : recordTime(s.pointTime(point));
               final details = point == null
                   ? <String>[]
                   : [

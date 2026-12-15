@@ -108,8 +108,44 @@ class MonthStats {
     monthDate(key).month + 1,
     0,
   ).day;
-  late final List<BalancePoint> points = _calculate();
-  MonthStats(this.key, this.month);
+  late final List<BalancePoint> manualPoints = _calculate();
+  late final List<BalancePoint> points = _withMidnights();
+  final DateTime? asOf;
+  MonthStats(this.key, this.month, {this.asOf});
+
+  DateTime pointTime(BalancePoint point) {
+    final start = monthDate(key);
+    return point.entry?.time ??
+        DateTime(start.year, start.month, 1 + point.hour ~/ 24);
+  }
+
+  // Only dated views need midnight balances. Rebuild from manual entries
+  // so a backdated edit cannot be undone by a stale saved balance.
+  List<BalancePoint> _withMidnights() {
+    final now = asOf;
+    if (now == null) return manualPoints;
+    final lastDay = ended(now)
+        ? days
+        : monthKey(now) == key
+        ? now.day
+        : 0;
+    final result = [manualPoints.first];
+    var next = 24;
+    void carryThrough(int hour) {
+      while (next <= hour && next < lastDay * 24) {
+        result.add(BalancePoint(next, result.last.cents));
+        next += 24;
+      }
+    }
+
+    for (final point in manualPoints.skip(1)) {
+      carryThrough(point.hour);
+      result.add(point);
+    }
+    carryThrough((lastDay - 1) * 24);
+    return result;
+  }
+
   List<BalancePoint> _calculate() {
     var balance = month.initial;
     if (balance < 0) throw const FormatException('初始预算不能为负数');
