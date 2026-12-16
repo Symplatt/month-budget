@@ -148,6 +148,10 @@ void main() {
           balance = tester.getRect(balanceCard);
       expect(chart.bottom, closeTo(size.height - 24 - 20, 0.1));
       if (size.width < size.height) {
+        final previousSpace =
+            size.height - 48 - kToolbarHeight - 20 - 8 - 12 - 48;
+        expect(balance.height, closeTo(previousSpace * .36, .1));
+        expect(chart.height, closeTo(previousSpace * .64 + 48, .1));
         expect(balance.left, chart.left);
         expect(balance.right, chart.right);
         expect(balance.bottom, lessThan(chart.top));

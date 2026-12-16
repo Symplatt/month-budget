@@ -132,7 +132,7 @@
 - 项目名称 `MonthBudget`，目录 `E:\work-space\month-budget`；Dart 工程名 `month_budget`，应用显示名“月底不吃土”。
 - 技术栈：Flutter 3.47.5、Dart 3.13.4，Android Kotlin 平台通道。依赖由 `pubspec.yaml` 与 `pubspec.lock` 管理；使用 SDK 自带 Material 和中文本地化，无后端、业务端口或账号配置。
 - `lib/model.dart` 管理整数分、历史重算和持久化；`lib/main.dart` 为页面及录入；`lib/balance_chart.dart` 为图表；`lib/palette.dart` 为主题；`android/` 包含平台、构建与原子文件写入代码。
-- 当前版本 `1.2.0+11`；Android `versionCode` 随构建号递增；Tag 约定 `vMAJOR.MINOR.PATCH`。本地 Git 使用 main 分支；仓库为公有 Symplatt/month-budget。每次软件更新完成后提交并 Push 最新源码，创建对应版本 Tag 与 Release，上传常规安卓手机使用的 ARM64 APK。
+- 当前版本 `1.2.1+12`；Android `versionCode` 随构建号递增；Tag 约定 `vMAJOR.MINOR.PATCH`。本地 Git 使用 main 分支；仓库为公有 Symplatt/month-budget。每次软件更新完成后提交并 Push 最新源码，创建对应版本 Tag 与 Release，上传常规安卓手机使用的 ARM64 APK。
 - 平台为 Android ARM64，最低 API 24、目标与编译 API 36；应用包名 `cn.symplatt.month_budget`。iOS 暂不在当前构建范围。
 - 构建使用 NDK 28.2.13676358、AGP 8.11.1、Kotlin 2.2.20、Gradle 8.14；这些版本是当前已验证组合。构建工具路径属于本机配置，不提交 `local.properties`。
 - 运行：`flutter pub get`、`flutter run`。相关验证：`dart analyze lib`、`flutter test test/widget_test.dart`。只按改动需要执行，不默认每轮全量检查。

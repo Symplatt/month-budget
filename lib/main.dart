@@ -494,6 +494,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               horizontal: AppLayout.cardInset,
               vertical: compact ? 8 : 16,
             );
+            final balance = balanceCard(s, date, ended, compact, inset);
+            // Preserve the old portrait split and give the chart the entire
+            // 48 dp previously occupied by the month selector.
+            final oldCardSpace =
+                viewport.maxHeight - AppLayout.firstPageGap - 8 - 12 - 48;
             return _DashboardScroll(
               height: viewport.maxHeight,
               overview: SizedBox(
@@ -510,16 +515,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           direction: wide ? Axis.horizontal : Axis.vertical,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(
-                              flex: 36,
-                              child: balanceCard(
-                                s,
-                                date,
-                                ended,
-                                compact,
-                                inset,
+                            if (wide)
+                              Expanded(flex: 36, child: balance)
+                            else
+                              SizedBox(
+                                height:
+                                    oldCardSpace.clamp(0.0, double.infinity) *
+                                    .36,
+                                child: balance,
                               ),
-                            ),
                             SizedBox(
                               height: wide ? 0 : 12,
                               width: wide ? 12 : 0,
@@ -1735,7 +1739,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.1.4\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.2.1\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),
