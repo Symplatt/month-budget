@@ -24,13 +24,17 @@ void main() {
       return null;
     });
     final store = BudgetStore();
-    await store.setBudget('2026-12', 240000);
+    final now = DateTime.now();
+    final key = monthKey(now);
+    await store.setBudget(key, 240000);
     await store.saveEntry(
-      '2026-12',
+      key,
       EntryType.deduct,
       5000,
-      DateTime(2026, 12, 1),
+      monthDate(key),
     );
+    await store.setReserve(20000);
+    await store.setCarryOver(false);
     store.theme = 2;
     store.quick = [500, 1000, 2500];
     final original = jsonEncode(store.encode());

@@ -150,8 +150,9 @@ void main() {
       if (size.width < size.height) {
         final previousSpace =
             size.height - 48 - kToolbarHeight - 20 - 8 - 12 - 48;
-        expect(balance.height, closeTo(previousSpace * .36, .1));
-        expect(chart.height, closeTo(previousSpace * .64 + 48, .1));
+        final released = size.height - 48 - kToolbarHeight < 620 ? 16 : 32;
+        expect(balance.height, closeTo(previousSpace * .36 - released, .1));
+        expect(chart.height, closeTo(previousSpace * .64 + 48 + released, .1));
         expect(balance.left, chart.left);
         expect(balance.right, chart.right);
         expect(balance.bottom, lessThan(chart.top));
@@ -161,6 +162,7 @@ void main() {
       final center = tester.getCenter(calendar);
       expect(center.dx, greaterThan(tester.getCenter(find.text('添加数据')).dx));
       expect(center.dx, lessThan(tester.getCenter(find.byTooltip('设置')).dx));
+      if (size.height == 568) await capture('home-small');
       if (size.height == 640) {
         await capture('home-short');
         await tester.tap(calendar);
@@ -245,6 +247,13 @@ void main() {
     await tester.tap(find.text('添加数据'));
     await capture('entry');
     expect(find.textContaining('实际余额 ¥'), findsNothing);
+    await tester.enterText(find.byType(TextField).at(1), '1500.01');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await capture('over-limit');
+    expect(find.text('生活费花超喽乀(ˉεˉ乀)'), findsOneWidget);
+    expect(MonthStats(key, store.data(key)).balance, 150000);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('−20'));
     await tester.pump();
     expect(find.text('20.00'), findsOneWidget);
@@ -256,7 +265,26 @@ void main() {
     await restored.load();
     expect(MonthStats(key, restored.data(key)).balance, 148000);
     expect(restored.quick, [1000, 2000, 5000, 10000]);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('预备款'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '100');
+    await capture('reserve');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(store.reserve, 10000);
+    final rollover = find.text('将每月结余归入下个月');
+    await tester.tap(rollover);
+    await tester.pumpAndSettle();
+    expect(store.carryOver, isFalse);
+    await tester.tap(rollover);
+    await tester.pumpAndSettle();
+    expect(store.carryOver, isTrue);
+    await capture('budget-settings');
+    await tester.ensureVisible(find.text('奶油暖调'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('奶油暖调'));
     await tester.pumpAndSettle();

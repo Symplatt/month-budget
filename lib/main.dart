@@ -326,9 +326,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> editBudget() async {
+  Future<void> editBudget({bool reserve = false}) async {
+    final month = keyMonth;
+    final label = reserve ? '预备款' : '初始生活费';
     final controller = TextEditingController(
-      text: store.initialized ? money(store.data(keyMonth).initial) : '',
+      text: reserve
+          ? money(store.reserve)
+          : store.initialized
+          ? money(store.data(month).initial)
+          : '',
+    );
+    controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: controller.text.length,
     );
     String? issue;
     bool saving = false;
@@ -336,16 +346,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (dialog, update) => AlertDialog(
-          title: Text(store.initialized ? '设置初始生活费' : '设置本月生活费'),
+          title: Text(reserve || store.initialized ? '设置$label' : '设置本月生活费'),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${monthDate(keyMonth).year} 年 ${monthDate(keyMonth).month} 月',
-                style: TextStyle(color: p.muted),
-              ),
-              const SizedBox(height: 16),
+              if (!reserve) ...[
+                Text(
+                  '${monthDate(month).year} 年 ${monthDate(month).month} 月',
+                  style: TextStyle(color: p.muted),
+                ),
+                const SizedBox(height: 16),
+              ],
               TextField(
                 controller: controller,
                 autofocus: true,
@@ -353,10 +366,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   decimal: true,
                 ),
                 decoration: InputDecoration(
-                  labelText: '初始生活费',
+                  labelText: label,
                   suffixText: '元',
                   errorText: issue,
-                  helperText: '新月份默认沿用此初始预算',
+                  errorMaxLines: 3,
+                  helperText: reserve ? '计算每日可用时，先从余额中减去预备款' : '新月份默认沿用此初始预算',
+                  helperMaxLines: 2,
                 ),
               ),
             ],
@@ -376,9 +391,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           saving = true;
                           issue = null;
                         });
-                        await store.setBudget(keyMonth, amount);
+                        if (reserve) {
+                          await store.setReserve(amount);
+                        } else {
+                          await store.setBudget(month, amount);
+                        }
                         if (dialog.mounted) Navigator.pop(dialog);
                       } catch (e) {
+                        if (!dialog.mounted) return;
                         update(() {
                           saving = false;
                           issue = errorMessage(e);
@@ -431,6 +451,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final s = MonthStats(
       keyMonth,
       store.data(keyMonth),
+      reserve: store.reserve,
       asOf: store.months.containsKey(keyMonth) ? DateTime.now() : null,
     );
     final date = monthDate(keyMonth), ended = s.ended(DateTime.now());
@@ -473,6 +494,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 builder: (_) => SettingsPage(
                   store: store,
                   onBudget: editBudget,
+                  onReserve: () => editBudget(reserve: true),
                   onMonths: chooseMonth,
                 ),
               ),
@@ -495,10 +517,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               vertical: compact ? 8 : 16,
             );
             final balance = balanceCard(s, date, ended, compact, inset);
-            // Preserve the old portrait split and give the chart the entire
-            // 48 dp previously occupied by the month selector.
+            // Keep the 48 dp from the month selector in the chart as before.
             final oldCardSpace =
                 viewport.maxHeight - AppLayout.firstPageGap - 8 - 12 - 48;
+            final extraGap = AppLayout.chartExtraGap(
+              compact: compact,
+              wide: wide,
+            );
             return _DashboardScroll(
               height: viewport.maxHeight,
               overview: SizedBox(
@@ -519,9 +544,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               Expanded(flex: 36, child: balance)
                             else
                               SizedBox(
-                                height:
-                                    oldCardSpace.clamp(0.0, double.infinity) *
-                                    .36,
+                                height: (oldCardSpace * .36 - 2 * extraGap)
+                                    .clamp(0.0, double.infinity),
                                 child: balance,
                               ),
                             SizedBox(
@@ -532,7 +556,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               flex: 64,
                               child: panel(
                                 p,
-                                BalanceChart(stats: s, palette: p),
+                                BalanceChart(
+                                  stats: s,
+                                  palette: p,
+                                  extraGap: extraGap,
+                                ),
                                 padding: inset,
                               ),
                             ),
@@ -640,127 +668,115 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ) => panel(
     p,
     LayoutBuilder(
-      builder: (context, space) => FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: SizedBox(
-          width: space.maxWidth,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: space.maxHeight),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      ended ? '月末剩余金额' : '当前剩余金额',
-                      style: TextStyle(color: p.muted, fontSize: 14),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FittedBox(
-                        alignment: Alignment.centerRight,
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          '${date.year} 年 ${date.month} 月',
-                          style: TextStyle(color: p.muted, fontSize: 14),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: Text(
-                      store.initialized
-                          ? '¥ ${displayMoney(money(s.balance))}'
-                          : '¥ —',
-                      key: ValueKey(s.balance),
-                      style: numberStyle(compact ? 36 : 46),
-                    ),
+      builder: (context, space) {
+        // Limit each row separately to keep both edges aligned on short screens.
+        final tight = space.maxHeight < (store.initialized ? 124 : 140);
+        final amountSize = compact ? 36 : 46;
+        Widget pair(Widget left, Widget right) => Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              child: FittedBox(
+                alignment: Alignment.centerLeft,
+                fit: BoxFit.scaleDown,
+                child: left,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FittedBox(
+                alignment: Alignment.centerRight,
+                fit: BoxFit.scaleDown,
+                child: right,
+              ),
+            ),
+          ],
+        );
+        final heading = TextStyle(color: p.muted, fontSize: 14);
+        final label = TextStyle(color: p.muted, fontSize: 12);
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              flex: 14,
+              child: pair(
+                Text(ended ? '月末剩余金额' : '当前剩余金额', style: heading),
+                Text('${date.year} 年 ${date.month} 月', style: heading),
+              ),
+            ),
+            Flexible(
+              flex: amountSize,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: Text(
+                    store.initialized
+                        ? '¥ ${displayMoney(money(s.balance))}'
+                        : '¥ —',
+                    key: ValueKey(s.balance),
+                    style: numberStyle(amountSize.toDouble()),
                   ),
                 ),
-
-                Divider(color: p.muted.withValues(alpha: .10), height: 1),
-
-                Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '每日可用',
-                            style: TextStyle(color: p.muted, fontSize: 12),
-                          ),
-                        ),
-                        Text(
-                          '当月总预算',
-                          style: TextStyle(color: p.muted, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                store.initialized
-                                    ? (ended
-                                          ? '本月已结束'
-                                          : '¥ ${displayMoney(s.daily(DateTime.now()))}')
-                                    : '—',
-                                style: numberStyle(
-                                  22,
-                                  color: Color.lerp(p.accent, p.text, .20),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                store.initialized
-                                    ? '¥ ${displayMoney(money(s.total))}'
-                                    : '—',
-                                style: numberStyle(18)
-                                    .copyWith(fontWeight: FontWeight.w400),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                Text(
-                  !store.initialized
-                      ? '添加数据前请先设置本月生活费'
-                      : s.points.length == 1
-                      ? '尚无余额记录 · 按月初预算规划'
-                      : '更新于 ${recordTime(s.pointTime(s.points.last))}',
-                  style: TextStyle(fontSize: 11, color: p.muted),
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
+            Divider(color: p.muted.withValues(alpha: .10), height: 1),
+            Flexible(
+              flex: 34,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    flex: 12,
+                    child: pair(
+                      Text('每日可用', style: label),
+                      Text('当月总预算', style: label),
+                    ),
+                  ),
+                  if (!tight) const SizedBox(height: 4),
+                  Flexible(
+                    flex: 22,
+                    child: pair(
+                      Text(
+                        store.initialized
+                            ? (ended
+                                  ? '本月已结束'
+                                  : '¥ ${displayMoney(s.daily(DateTime.now()))}')
+                            : '—',
+                        style: numberStyle(
+                          22,
+                          color: Color.lerp(p.accent, p.text, .20),
+                        ),
+                      ),
+                      Text(
+                        store.initialized
+                            ? '¥ ${displayMoney(money(s.total))}'
+                            : '—',
+                        style: numberStyle(18)
+                            .copyWith(fontWeight: FontWeight.w400),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (!store.initialized)
+              Flexible(
+                flex: 11,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '添加数据前请先设置本月生活费',
+                    style: TextStyle(fontSize: 11, color: p.muted),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     ),
     padding: inset,
   );
@@ -780,6 +796,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       String right,
       String other, {
       Color? rightColor,
+      int? direction,
     }) => Column(
       children: [
         const SizedBox(height: 16),
@@ -798,7 +815,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             Expanded(child: statValue(value)),
             const SizedBox(width: 12),
             Expanded(
-              child: statValue(other, rightAlign: true, color: rightColor),
+              child: statValue(
+                other,
+                rightAlign: true,
+                color: rightColor,
+                direction: direction,
+              ),
             ),
           ],
         ),
@@ -817,17 +839,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ),
           pair(
-            '累计额外生活费',
+            '额外生活费',
             '¥ ${money(s.extra)}',
             over ? '累计超支' : (surplus == '0.00' ? '累计节余' : '当前盈余'),
             '¥ ${surplus.replaceFirst('-', '')}',
             rightColor: over ? p.bad : p.good,
+            direction: s.surplusDirection,
           ),
           pair(
             '累计消费',
             '¥ ${money(s.total - s.balance)}',
-            '剩余预算时间',
-            s.ended(now) ? '已结束' : '${ratio(s.remainingHours, 24)} 天',
+            '剩余时间',
+            s.ended(now) ? '已结束' : '${s.remainingDays(now)} 天',
           ),
           pair(
             balanceRatioLabel,
@@ -888,14 +911,40 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     style: statLabelStyle,
   );
 
-  Widget statValue(String value, {bool rightAlign = false, Color? color}) =>
-      Align(
-        alignment: rightAlign ? Alignment.centerRight : Alignment.centerLeft,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(value, style: numberStyle(20, color: color)),
-        ),
-      );
+  Widget statValue(
+    String value, {
+    bool rightAlign = false,
+    Color? color,
+    int? direction,
+  }) => Align(
+    alignment: rightAlign ? Alignment.centerRight : Alignment.centerLeft,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(value, style: numberStyle(20, color: color)),
+          if (direction != null) ...[
+            const SizedBox(width: 4),
+            Icon(
+              switch (direction) {
+                1 => Icons.arrow_upward_rounded,
+                -1 => Icons.arrow_downward_rounded,
+                _ => Icons.arrow_forward_rounded,
+              },
+              size: 18,
+              color: color,
+              semanticLabel: switch (direction) {
+                1 => '较昨日增加',
+                -1 => '较昨日减少',
+                _ => '与昨日持平',
+              },
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
 
   Widget statBar(double fraction, Color color) => LinearProgressIndicator(
     value: fraction.clamp(0, 1),
@@ -957,7 +1006,7 @@ class _EntrySheetState extends State<EntrySheet> {
 
   int get priorBalance {
     final data = widget.store.data(widget.month);
-    var result = data.initial;
+    var result = data.opening;
     for (final e in data.sorted) {
       if (e.id == widget.existing?.id) continue;
       if (e.time.isAfter(time) ||
@@ -982,6 +1031,21 @@ class _EntrySheetState extends State<EntrySheet> {
         controllers[type.index].text,
         positive: type != EntryType.setBalance,
       );
+      if (type == EntryType.deduct && amount > priorBalance) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            content: const Text('生活费花超喽乀(ˉεˉ乀)'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
       setState(() {
         saving = true;
         issue = null;
@@ -1406,11 +1470,12 @@ class _EntrySheetState extends State<EntrySheet> {
 
 class SettingsPage extends StatelessWidget {
   final BudgetStore store;
-  final Future<void> Function() onBudget, onMonths;
+  final Future<void> Function() onBudget, onReserve, onMonths;
   const SettingsPage({
     super.key,
     required this.store,
     required this.onBudget,
+    required this.onReserve,
     required this.onMonths,
   });
   Future<void> exportData(BuildContext context) async {
@@ -1432,7 +1497,7 @@ class SettingsPage extends StatelessWidget {
         builder: (c) => AlertDialog(
           title: const Text('导入完整备份？'),
           content: Text(
-            '包含 ${candidate.months.length} 个月的数据。将替换全部记录、预算、主题和快捷金额。',
+            '包含 ${candidate.months.length} 个月的数据。将替换全部记录、预算、预备款、结转设置、主题和快捷金额。',
           ),
           actions: [
             TextButton(
@@ -1449,6 +1514,14 @@ class SettingsPage extends StatelessWidget {
       if (yes != true) return;
       await store.restore(candidate);
       if (context.mounted) feedback(context, '数据和设置已恢复');
+    } catch (e) {
+      if (context.mounted) feedback(context, errorMessage(e));
+    }
+  }
+
+  Future<void> toggleCarryOver(BuildContext context) async {
+    try {
+      await store.setCarryOver(!store.carryOver);
     } catch (e) {
       if (context.mounted) feedback(context, errorMessage(e));
     }
@@ -1530,6 +1603,7 @@ class SettingsPage extends StatelessWidget {
     String label,
     VoidCallback action, {
     String? detail,
+    bool? checked,
   }) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
     minTileHeight: 68,
@@ -1549,7 +1623,15 @@ class SettingsPage extends StatelessWidget {
               color: Color.lerp(p.muted, p.text, .18),
             ),
           ),
-    trailing: Icon(Icons.chevron_right_rounded, size: 18, color: p.muted),
+    trailing: checked == null
+        ? Icon(Icons.chevron_right_rounded, size: 18, color: p.muted)
+        : Icon(
+            checked
+                ? Icons.check_box_rounded
+                : Icons.check_box_outline_blank_rounded,
+            size: 20,
+            color: checked ? p.accent : p.muted,
+          ),
     onTap: action,
   );
   Widget themeRow(BuildContext context, Palette p, int index) {
@@ -1693,6 +1775,25 @@ class SettingsPage extends StatelessWidget {
                   rule(p),
                   settingRow(
                     p,
+                    Icons.savings_outlined,
+                    '预备款',
+                    onReserve,
+                    detail: '¥ ${displayMoney(money(store.reserve))}',
+                  ),
+                  rule(p),
+                  Semantics(
+                    checked: store.carryOver,
+                    child: settingRow(
+                      p,
+                      Icons.event_repeat_outlined,
+                      '将每月结余归入下个月',
+                      () => toggleCarryOver(context),
+                      checked: store.carryOver,
+                    ),
+                  ),
+                  rule(p),
+                  settingRow(
+                    p,
                     Icons.bolt_outlined,
                     '快捷扣除金额',
                     () => editQuick(context),
@@ -1739,7 +1840,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.2.1\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.3.0\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

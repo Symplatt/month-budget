@@ -8,7 +8,13 @@ import 'palette.dart';
 class BalanceChart extends StatefulWidget {
   final MonthStats stats;
   final Palette palette;
-  const BalanceChart({super.key, required this.stats, required this.palette});
+  final double extraGap;
+  const BalanceChart({
+    super.key,
+    required this.stats,
+    required this.palette,
+    this.extraGap = 0,
+  });
   @override
   State<BalanceChart> createState() => _BalanceChartState();
 }
@@ -42,7 +48,7 @@ class _BalanceChartState extends State<BalanceChart> {
             Text('单位：元', style: TextStyle(fontSize: 12, color: p.muted)),
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8 + widget.extraGap),
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
@@ -78,7 +84,7 @@ class _BalanceChartState extends State<BalanceChart> {
                         key: ValueKey(
                           Object.hash(
                             s.key,
-                            s.month.initial,
+                            s.month.opening,
                             Object.hashAll(
                               s.month.entries.map((e) => e.toJson().toString()),
                             ),
@@ -185,15 +191,6 @@ class _BalanceChartState extends State<BalanceChart> {
                 );
               }
               segment(0, s.total.toDouble(), s.days * 24.0, 0, 1);
-              if (!s.ended(DateTime.now())) {
-                segment(
-                  s.hour.toDouble(),
-                  s.balance.toDouble(),
-                  s.days * 24.0,
-                  0,
-                  1,
-                );
-              }
               final candidates = [
                 Offset(box.maxWidth - popupWidth - 8, 8),
                 const Offset(8, 8),
@@ -264,14 +261,13 @@ class _BalanceChartState extends State<BalanceChart> {
             },
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8 + widget.extraGap),
         Wrap(
           spacing: 16,
           runSpacing: 8,
           children: [
             legend('实际余额', p.accent, false),
             legend('初始预算', p.plan, true),
-            legend('动态预算', p.dynamicLine, true),
           ],
         ),
       ],
@@ -402,16 +398,8 @@ class ChartPainter extends CustomPainter {
     }
 
     line(pos(0, s.total), pos(s.days * 24, 0), p.plan, dashed: true);
-    if (!s.ended(DateTime.now())) {
-      line(
-        pos(s.hour, s.balance),
-        pos(s.days * 24, 0),
-        p.dynamicLine,
-        dashed: true,
-      );
-    }
-    final path = Path()
-      ..moveTo(pos(0, s.month.initial).dx, pos(0, s.month.initial).dy);
+    final start = pos(0, s.month.opening);
+    final path = Path()..moveTo(start.dx, start.dy);
     for (final point in s.points.skip(1)) {
       final o = pos(point.hour, point.cents);
       path.lineTo(o.dx, o.dy);

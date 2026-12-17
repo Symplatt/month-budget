@@ -25,7 +25,7 @@ String ratio(int numerator, int denominator) {
   if (denominator == 0) return '—';
   final rounded =
       (numerator.abs() * 100 + denominator.abs() ~/ 2) ~/ denominator.abs();
-  return '${numerator * denominator < 0 ? '-' : ''}${money(rounded)}';
+  return money(numerator.sign * denominator.sign * rounded);
 }
 
 String recordTime(DateTime t) =>
@@ -78,7 +78,21 @@ class Entry {
 class MonthData {
   final int initial;
   final List<Entry> entries;
-  MonthData(this.initial, [List<Entry>? entries]) : entries = entries ?? [];
+  // Freeze the choice at rollover, but derive the amount from the preceding
+  // month so historical corrections propagate without creating income entries.
+  final bool carryFromPrevious;
+  int _carried = 0;
+  int get opening => initial + _carried;
+  MonthData(
+    this.initial, [
+    List<Entry>? entries,
+    this.carryFromPrevious = false,
+  ]) : entries = entries ?? [];
+  MonthData withoutEntry(String? id) => MonthData(
+    initial,
+    entries.where((entry) => entry.id != id).toList(),
+    carryFromPrevious,
+  );
   List<Entry> get sorted => [...entries]
     ..sort((a, b) {
       final c = a.time.compareTo(b.time);
@@ -86,11 +100,13 @@ class MonthData {
     });
   Map<String, dynamic> toJson() => {
     'initial': initial,
+    'carryFromPrevious': carryFromPrevious,
     'entries': entries.map((e) => e.toJson()).toList(),
   };
   factory MonthData.fromJson(Map<String, dynamic> j) => MonthData(
     j['initial'],
     (j['entries'] as List).map((e) => Entry.fromJson(e)).toList(),
+    j['carryFromPrevious'] ?? false,
   );
 }
 
@@ -111,7 +127,8 @@ class MonthStats {
   late final List<BalancePoint> manualPoints = _calculate();
   late final List<BalancePoint> points = _withMidnights();
   final DateTime? asOf;
-  MonthStats(this.key, this.month, {this.asOf});
+  final int reserve;
+  MonthStats(this.key, this.month, {this.asOf, this.reserve = 0});
 
   DateTime pointTime(BalancePoint point) {
     final start = monthDate(key);
@@ -130,25 +147,26 @@ class MonthStats {
         ? now.day
         : 0;
     final result = [manualPoints.first];
-    var next = 24;
-    void carryThrough(int hour) {
-      while (next <= hour && next < lastDay * 24) {
-        result.add(BalancePoint(next, result.last.cents));
-        next += 24;
+    var index = 1;
+    for (var day = 1; day < lastDay; day++) {
+      final midnight = day * 24;
+      final first = index;
+      while (index < manualPoints.length &&
+          manualPoints[index].hour < midnight) {
+        result.add(manualPoints[index++]);
+      }
+      // 0点复插：昨日有手动录入就跳过。若昨日完全空白，末点仍是前天的最终余额。
+      if (index == first) {
+        result.add(BalancePoint(midnight, result.last.cents));
       }
     }
-
-    for (final point in manualPoints.skip(1)) {
-      carryThrough(point.hour);
-      result.add(point);
-    }
-    carryThrough((lastDay - 1) * 24);
+    result.addAll(manualPoints.skip(index));
     return result;
   }
 
   List<BalancePoint> _calculate() {
-    var balance = month.initial;
-    if (balance < 0) throw const FormatException('初始预算不能为负数');
+    var balance = month.opening;
+    if (month.initial < 0) throw const FormatException('初始预算不能为负数');
     final result = [BalancePoint(0, balance)];
     for (final entry in month.sorted) {
       if (monthKey(entry.time) != key ||
@@ -178,23 +196,55 @@ class MonthStats {
   int get extra => month.entries
       .where((e) => e.type == EntryType.increase)
       .fold(0, (s, e) => s + e.amount);
-  int get total => month.initial + extra;
+  int get total => month.opening + extra;
   int get balance => points.last.cents;
   int get hour => points.last.hour;
-  int get remainingHours => days * 24 - hour;
   bool ended(DateTime now) =>
       !now.isBefore(DateTime(monthDate(key).year, monthDate(key).month + 1));
+  int remainingDays(DateTime now) => ended(now)
+      ? 0
+      : monthKey(now) == key
+      ? days - now.day + 1
+      : days;
   String daily(DateTime now) =>
-      ended(now) ? '—' : ratio(balance * 24, remainingHours * 100);
+      ratio(balance - reserve, remainingDays(now) * 100);
   String planned(int h) => ratio(total * (days * 24 - h), days * 24 * 100);
-  String surplus(int h, int cents) =>
-      ratio(cents * days * 24 - total * (days * 24 - h), days * 24 * 100);
+  int _surplusCents(int hour, int cents, int budget) {
+    final hours = days * 24;
+    final delta = cents * hours - budget * (hours - hour);
+    return delta.sign * ((delta.abs() + hours ~/ 2) ~/ hours);
+  }
+
+  String surplus(int h, int cents) => money(_surplusCents(h, cents, total));
+
+  int? get surplusDirection {
+    final now = asOf;
+    if (now == null) return null;
+    final today = ended(now) ? days : now.day;
+    if (today <= 1) return null;
+    final cutoff = (today - 1) * 24;
+    final past = points.lastWhere((p) => p.hour < cutoff);
+    // Yesterday's displayed budget did not yet include today's increases.
+    final yesterdayTotal =
+        total -
+        month.entries
+            .where((e) => e.type == EntryType.increase && e.time.day >= today)
+            .fold<int>(0, (sum, e) => sum + e.amount);
+    final previous = _surplusCents(past.hour, past.cents, yesterdayTotal);
+    final current = _surplusCents(hour, balance, total);
+    // Compare the positive amount printed next to the current label.
+    return current < 0
+        ? previous.compareTo(current)
+        : current.compareTo(previous);
+  }
 }
 
 class BudgetStore extends ChangeNotifier {
   static const channel = MethodChannel('cn.symplatt.month_budget/storage');
   Map<String, MonthData> months = {};
   int theme = 0, sequence = 0, defaultBudget = 0;
+  int reserve = 0;
+  bool carryOver = true;
   bool initialized = false, busy = false;
   List<int> quick = [1000, 2000, 5000, 10000];
   Map<String, dynamic> encode() => {
@@ -203,6 +253,8 @@ class BudgetStore extends ChangeNotifier {
     'theme': theme,
     'sequence': sequence,
     'defaultBudget': defaultBudget,
+    'reserve': reserve,
+    'carryOver': carryOver,
     'quick': quick,
     'months': months.map((k, v) => MapEntry(k, v.toJson())),
   };
@@ -212,15 +264,37 @@ class BudgetStore extends ChangeNotifier {
     theme = j['theme'];
     sequence = j['sequence'];
     defaultBudget = j['defaultBudget'];
+    reserve = j['reserve'] ?? 0;
+    carryOver = j['carryOver'] ?? true;
     quick = (j['quick'] as List).cast<int>();
     months = (j['months'] as Map<String, dynamic>).map(
       (k, v) => MapEntry(k, MonthData.fromJson(v)),
     );
-    if (theme < 0 || theme > 3 || quick.any((v) => v <= 0)) {
+    if (theme < 0 ||
+        theme > 3 ||
+        quick.any((v) => v <= 0) ||
+        reserve < 0 ||
+        reserve > 99999999999) {
       throw const FormatException('配置数据无效');
     }
-    for (final e in months.entries) {
-      MonthStats(e.key, e.value).points;
+    _recalculate();
+  }
+
+  String _previousKey(String key) {
+    final date = monthDate(key);
+    return monthKey(DateTime(date.year, date.month - 1));
+  }
+
+  void _recalculate() {
+    final balances = <String, int>{};
+    for (final key in months.keys.toList()..sort()) {
+      final month = months[key]!;
+      if (month.carryFromPrevious) {
+        final prior = balances[_previousKey(key)];
+        if (prior == null) throw const FormatException('缺少结转所需的上月数据');
+        month._carried = prior;
+      }
+      balances[key] = MonthStats(key, month).balance;
     }
   }
 
@@ -254,8 +328,10 @@ class BudgetStore extends ChangeNotifier {
     }
   }
 
-  Future<void> restore(BudgetStore candidate) =>
-      change(() => decode(candidate.encode()));
+  Future<void> restore(BudgetStore candidate) => change(() {
+    decode(candidate.encode());
+    _openCurrent(DateTime.now());
+  });
   Future<void> load() async {
     final raw = await channel.invokeMethod<String>('read');
     if (raw != null) decode(jsonDecode(raw));
@@ -265,9 +341,15 @@ class BudgetStore extends ChangeNotifier {
     if (months.containsKey(key)) return months[key]!;
     final prior = months.keys.where((k) => k.compareTo(key) < 0).toList()
       ..sort();
-    return MonthData(
+    final previous = _previousKey(key);
+    final carry = carryOver && months.containsKey(previous);
+    final month = MonthData(
       prior.isEmpty ? defaultBudget : months[prior.last]!.initial,
+      null,
+      carry,
     );
+    if (carry) month._carried = MonthStats(previous, months[previous]!).balance;
+    return month;
   }
 
   Future<void> change(void Function() action) async {
@@ -276,6 +358,7 @@ class BudgetStore extends ChangeNotifier {
     final before = jsonEncode(encode());
     try {
       action();
+      _recalculate();
       await channel.invokeMethod<void>('write', jsonEncode(encode()));
       debugPrint('Budget data saved');
     } catch (e) {
@@ -288,17 +371,45 @@ class BudgetStore extends ChangeNotifier {
     }
   }
 
-  Future<void> ensureCurrent(DateTime now) async {
+  void _openCurrent(DateTime now) {
     final key = monthKey(now);
-    if (initialized && !months.containsKey(key)) {
-      await change(() => months[key] = data(key));
+    if (!initialized || months.containsKey(key)) return;
+    // Opening after several months offline must handle each rollover once.
+    final prior = months.keys.where((k) => k.compareTo(key) < 0).toList()
+      ..sort();
+    if (carryOver && prior.isNotEmpty) {
+      var cursor = monthDate(prior.last);
+      while (monthKey(cursor) != key) {
+        cursor = DateTime(cursor.year, cursor.month + 1);
+        months[monthKey(cursor)] = MonthData(
+          months[prior.last]!.initial,
+          null,
+          true,
+        );
+      }
+    } else {
+      months[key] = data(key);
     }
   }
 
+  Future<void> ensureCurrent(DateTime now) async {
+    if (initialized && !months.containsKey(monthKey(now))) {
+      await change(() => _openCurrent(now));
+    }
+  }
+
+  Future<void> setReserve(int cents) => change(() {
+    if (cents < 0 || cents > 99999999999) {
+      throw const FormatException('预备款金额无效');
+    }
+    reserve = cents;
+  });
+
+  Future<void> setCarryOver(bool enabled) => change(() => carryOver = enabled);
+
   Future<void> setBudget(String key, int cents) => change(() {
-    final next = MonthData(cents, data(key).entries);
-    MonthStats(key, next).points;
-    months[key] = next;
+    final old = data(key);
+    months[key] = MonthData(cents, old.entries, old.carryFromPrevious);
     defaultBudget = cents;
     initialized = true;
   });
@@ -313,10 +424,7 @@ class BudgetStore extends ChangeNotifier {
     if (monthKey(time) != key || time.isAfter(now)) {
       throw const FormatException('记录时间必须在本月内，且不能晚于现在');
     }
-    final next = MonthData(
-      data(key).initial,
-      [...data(key).entries]..removeWhere((e) => e.id == existing?.id),
-    );
+    final next = data(key).withoutEntry(existing?.id);
     final seq = existing?.sequence ?? ++sequence;
     next.entries.add(
       Entry(
@@ -329,15 +437,9 @@ class BudgetStore extends ChangeNotifier {
         type: type,
       ),
     );
-    MonthStats(key, next).points;
     months[key] = next;
   });
   Future<void> deleteEntry(String key, Entry entry) => change(() {
-    final next = MonthData(
-      data(key).initial,
-      [...data(key).entries]..removeWhere((e) => e.id == entry.id),
-    );
-    MonthStats(key, next).points;
-    months[key] = next;
+    months[key] = data(key).withoutEntry(entry.id);
   });
 }

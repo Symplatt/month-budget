@@ -23,7 +23,7 @@ void main() {
     expect(s.surplus(s.hour, s.balance), '-125.81');
     final deduct = entry(2, EntryType.deduct, 5000, 11, 12);
     s = MonthStats('2026-12', MonthData(240000, [set, deduct]));
-    expect(s.daily(DateTime(2026, 12, 11, 12)), '70.73');
+    expect(s.daily(DateTime(2026, 12, 11, 12)), '69.05');
     s = MonthStats(
       '2026-12',
       MonthData(240000, [set, deduct, entry(3, EntryType.increase, 30000, 12)]),
