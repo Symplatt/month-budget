@@ -243,7 +243,11 @@ class BudgetStore extends ChangeNotifier {
   static const channel = MethodChannel('cn.symplatt.month_budget/storage');
   Map<String, MonthData> months = {};
   int theme = 0, sequence = 0, defaultBudget = 0;
-  int reserve = 0;
+  int _savedReserve = 0;
+  bool _reserveEnabled = false;
+  int get savedReserve => _savedReserve;
+  bool get reserveEnabled => _reserveEnabled;
+  int get reserve => reserveEnabled ? savedReserve : 0;
   bool carryOver = true;
   bool initialized = false, busy = false;
   List<int> quick = [1000, 2000, 5000, 10000];
@@ -253,7 +257,8 @@ class BudgetStore extends ChangeNotifier {
     'theme': theme,
     'sequence': sequence,
     'defaultBudget': defaultBudget,
-    'reserve': reserve,
+    'reserve': savedReserve,
+    'reserveEnabled': reserveEnabled,
     'carryOver': carryOver,
     'quick': quick,
     'months': months.map((k, v) => MapEntry(k, v.toJson())),
@@ -264,7 +269,9 @@ class BudgetStore extends ChangeNotifier {
     theme = j['theme'];
     sequence = j['sequence'];
     defaultBudget = j['defaultBudget'];
-    reserve = j['reserve'] ?? 0;
+    _savedReserve = j['reserve'] ?? 0;
+    // Before the switch was added, a positive amount was always in use.
+    _reserveEnabled = j['reserveEnabled'] ?? (savedReserve > 0);
     carryOver = j['carryOver'] ?? true;
     quick = (j['quick'] as List).cast<int>();
     months = (j['months'] as Map<String, dynamic>).map(
@@ -273,8 +280,8 @@ class BudgetStore extends ChangeNotifier {
     if (theme < 0 ||
         theme > 3 ||
         quick.any((v) => v <= 0) ||
-        reserve < 0 ||
-        reserve > 99999999999) {
+        savedReserve < 0 ||
+        savedReserve > 99999999999) {
       throw const FormatException('配置数据无效');
     }
     _recalculate();
@@ -402,8 +409,12 @@ class BudgetStore extends ChangeNotifier {
     if (cents < 0 || cents > 99999999999) {
       throw const FormatException('预备款金额无效');
     }
-    reserve = cents;
+    _savedReserve = cents;
+    _reserveEnabled = cents > 0;
   });
+
+  Future<void> setReserveEnabled(bool enabled) =>
+      change(() => _reserveEnabled = enabled);
 
   Future<void> setCarryOver(bool enabled) => change(() => carryOver = enabled);
 

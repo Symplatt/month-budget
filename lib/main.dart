@@ -81,6 +81,32 @@ void feedback(BuildContext context, String message) =>
         .showSnackBar(SnackBar(content: Text(message)));
 String errorMessage(Object e) =>
     e is FormatException ? e.message : '保存失败，请重试。原数据未改变。';
+
+Future<bool?> _confirmDelete(
+  BuildContext context,
+  Entry entry,
+) => showDialog<bool>(
+  context: context,
+  builder: (c) => AlertDialog(
+    title: const Text('删除这条记录？'),
+    scrollable: true,
+    content: Text(
+      '${recordTime(entry.time)} · ${entry.type.label} ¥${money(entry.amount)}\n'
+      '后续余额和预算指标将重新计算。',
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(c, false),
+        child: const Text('取消'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(c, true),
+        child: const Text('删除'),
+      ),
+    ],
+  ),
+);
+
 Widget panel(Palette p, Widget child, {EdgeInsets? padding}) => Material(
   color: p.card,
   shape: RoundedRectangleBorder(
@@ -328,91 +354,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> editBudget({bool reserve = false}) async {
     final month = keyMonth;
-    final label = reserve ? '预备款' : '初始生活费';
-    final controller = TextEditingController(
-      text: reserve
-          ? money(store.reserve)
-          : store.initialized
-          ? money(store.data(month).initial)
-          : '',
-    );
-    controller.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: controller.text.length,
-    );
-    String? issue;
-    bool saving = false;
+    final date = monthDate(month);
     await showDialog<void>(
       context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialog, update) => AlertDialog(
-          title: Text(reserve || store.initialized ? '设置$label' : '设置本月生活费'),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!reserve) ...[
-                Text(
-                  '${monthDate(month).year} 年 ${monthDate(month).month} 月',
-                  style: TextStyle(color: p.muted),
-                ),
-                const SizedBox(height: 16),
-              ],
-              TextField(
-                controller: controller,
-                autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: label,
-                  suffixText: '元',
-                  errorText: issue,
-                  errorMaxLines: 3,
-                  helperText: reserve ? '计算每日可用时，先从余额中减去预备款' : '新月份默认沿用此初始预算',
-                  helperMaxLines: 2,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(dialog),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      try {
-                        final amount = parseMoney(controller.text);
-                        update(() {
-                          saving = true;
-                          issue = null;
-                        });
-                        if (reserve) {
-                          await store.setReserve(amount);
-                        } else {
-                          await store.setBudget(month, amount);
-                        }
-                        if (dialog.mounted) Navigator.pop(dialog);
-                      } catch (e) {
-                        if (!dialog.mounted) return;
-                        update(() {
-                          saving = false;
-                          issue = errorMessage(e);
-                        });
-                      }
-                    },
-              child: const Text('保存'),
-            ),
-          ],
-        ),
+      builder: (_) => _AmountSettingsDialog(
+        palette: p,
+        icon: reserve
+            ? Icons.savings_outlined
+            : Icons.account_balance_wallet_outlined,
+        title: reserve
+            ? '设置预备款'
+            : store.initialized
+            ? '设置初始生活费'
+            : '设置本月生活费',
+        subtitle: reserve ? null : '${date.year} 年 ${date.month} 月',
+        initialValue: reserve
+            ? money(store.savedReserve)
+            : store.initialized
+            ? money(store.data(month).initial)
+            : '',
+        helper: reserve ? '计算每日可用时，先从余额中减去预备款。' : '新月份默认沿用此初始预算。',
+        onSave: (text) {
+          final amount = parseMoney(text);
+          return reserve
+              ? store.setReserve(amount)
+              : store.setBudget(month, amount);
+        },
       ),
     );
-    // Dispose after the closing route animation releases the input field.
-    Future.delayed(const Duration(seconds: 1), controller.dispose);
   }
 
   Future<void> chooseMonth() async {
@@ -444,6 +413,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (_) =>
           EntrySheet(store: store, month: keyMonth, existing: entry),
     );
+  }
+
+  Future<bool> swipeDelete(String month, Entry entry) async {
+    final yes = await _confirmDelete(context, entry);
+    if (yes != true || !mounted) return false;
+    try {
+      await store.deleteEntry(month, entry);
+      if (mounted) feedback(context, '已删除记录');
+      return true;
+    } catch (e) {
+      if (mounted) feedback(context, errorMessage(e));
+      return false;
+    }
   }
 
   @override
@@ -601,60 +583,74 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 else
                   panel(
                     p,
-                    Column(
-                      children: [
-                        for (final point
-                            in s.manualPoints.skip(1).toList().reversed)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              point.entry!.type.label,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: Text(
-                              recordTime(point.entry!.time),
-                              style: TextStyle(fontSize: 12, color: p.muted),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      '${point.entry!.type == EntryType.increase
-                                          ? '+'
-                                          : point.entry!.type == EntryType.deduct
-                                          ? '−'
-                                          : ''}${money(point.entry!.amount)}',
-                                      style: numberStyle(16),
-                                    ),
-                                    Text(
-                                      '余额 ${money(point.cents)}',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: p.muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(width: 8),
-                                const Icon(Icons.chevron_right, size: 18),
-                              ],
-                            ),
-                            onTap: () => entrySheet(entry: point.entry),
-                          ),
-                      ],
+                    ClipRect(
+                      child: Column(
+                        children: [
+                          for (final point
+                              in s.manualPoints.skip(1).toList().reversed)
+                            recordRow(s.key, point.entry!, point.cents),
+                        ],
+                      ),
                     ),
                   ),
               ],
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget recordRow(String month, Entry entry, int balance) {
+    final prefix = switch (entry.type) {
+      EntryType.increase => '+',
+      EntryType.deduct => '−',
+      EntryType.setBalance => '',
+    };
+    return Dismissible(
+      key: ValueKey(entry.id),
+      direction: DismissDirection.endToStart,
+      // The store removes the row immediately after a successful write.
+      resizeDuration: null,
+      confirmDismiss: (_) => swipeDelete(month, entry),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: p.bad.withValues(alpha: .14),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(Icons.delete_outline_rounded, color: p.bad),
+      ),
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(
+          entry.type.label,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          recordTime(entry.time),
+          style: TextStyle(fontSize: 12, color: p.muted),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('$prefix${money(entry.amount)}', style: numberStyle(16)),
+                Text(
+                  '余额 ${money(balance)}',
+                  style: TextStyle(fontSize: 11, color: p.muted),
+                ),
+              ],
+            ),
+            const SizedBox(width: 8),
+            const Icon(Icons.chevron_right, size: 18),
+          ],
+        ),
+        onTap: () => entrySheet(entry: entry),
       ),
     );
   }
@@ -804,7 +800,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           children: [
             Expanded(child: statLabel(left)),
             const SizedBox(width: 12),
-            Expanded(child: statLabel(right, rightAlign: true)),
+            Expanded(
+              child: statLabel(right, rightAlign: true, direction: direction),
+            ),
           ],
         ),
         const SizedBox(height: 4),
@@ -815,12 +813,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             Expanded(child: statValue(value)),
             const SizedBox(width: 12),
             Expanded(
-              child: statValue(
-                other,
-                rightAlign: true,
-                color: rightColor,
-                direction: direction,
-              ),
+              child: statValue(other, rightAlign: true, color: rightColor),
             ),
           ],
         ),
@@ -905,46 +898,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   TextStyle get statLabelStyle => TextStyle(color: p.muted, fontSize: 13);
 
-  Widget statLabel(String label, {bool rightAlign = false}) => Text(
-    label,
-    textAlign: rightAlign ? TextAlign.right : TextAlign.left,
-    style: statLabelStyle,
-  );
+  Widget statLabel(String label, {bool rightAlign = false, int? direction}) {
+    final text = Text(
+      label,
+      textAlign: rightAlign ? TextAlign.right : TextAlign.left,
+      style: statLabelStyle,
+    );
+    if (direction == null) return text;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Flexible(child: text),
+        const SizedBox(width: 4),
+        Icon(
+          switch (direction) {
+            1 => Icons.arrow_upward_rounded,
+            -1 => Icons.arrow_downward_rounded,
+            _ => Icons.arrow_forward_rounded,
+          },
+          size: 16,
+          color: statLabelStyle.color,
+          semanticLabel: switch (direction) {
+            1 => '较昨日增加',
+            -1 => '较昨日减少',
+            _ => '与昨日持平',
+          },
+        ),
+      ],
+    );
+  }
 
-  Widget statValue(
-    String value, {
-    bool rightAlign = false,
-    Color? color,
-    int? direction,
-  }) => Align(
-    alignment: rightAlign ? Alignment.centerRight : Alignment.centerLeft,
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(value, style: numberStyle(20, color: color)),
-          if (direction != null) ...[
-            const SizedBox(width: 4),
-            Icon(
-              switch (direction) {
-                1 => Icons.arrow_upward_rounded,
-                -1 => Icons.arrow_downward_rounded,
-                _ => Icons.arrow_forward_rounded,
-              },
-              size: 18,
-              color: color,
-              semanticLabel: switch (direction) {
-                1 => '较昨日增加',
-                -1 => '较昨日减少',
-                _ => '与昨日持平',
-              },
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
+  Widget statValue(String value, {bool rightAlign = false, Color? color}) =>
+      Align(
+        alignment: rightAlign ? Alignment.centerRight : Alignment.centerLeft,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, style: numberStyle(20, color: color)),
+        ),
+      );
 
   Widget statBar(double fraction, Color color) => LinearProgressIndicator(
     value: fraction.clamp(0, 1),
@@ -1073,24 +1064,8 @@ class _EntrySheetState extends State<EntrySheet> {
   }
 
   Future<void> delete() async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('删除这条记录？'),
-        content: const Text('后续余额和预算指标将重新计算。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (yes != true) return;
+    final yes = await _confirmDelete(context, widget.existing!);
+    if (yes != true || !mounted) return;
     try {
       setState(() {
         saving = true;
@@ -1468,6 +1443,227 @@ class _EntrySheetState extends State<EntrySheet> {
   }
 }
 
+class _AmountSettingsDialog extends StatefulWidget {
+  final Palette palette;
+  final IconData icon;
+  final String title, initialValue, helper;
+  final String? subtitle;
+  final bool multiple;
+  final Future<void> Function(String text) onSave;
+
+  const _AmountSettingsDialog({
+    required this.palette,
+    required this.icon,
+    required this.title,
+    required this.initialValue,
+    required this.helper,
+    required this.onSave,
+    this.subtitle,
+    this.multiple = false,
+  });
+
+  @override
+  State<_AmountSettingsDialog> createState() => _AmountSettingsDialogState();
+}
+
+class _AmountSettingsDialogState extends State<_AmountSettingsDialog> {
+  late final TextEditingController controller;
+  String? issue;
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = TextEditingController(text: widget.initialValue);
+    if (!widget.multiple) {
+      controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: controller.text.length,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (saving) return;
+    setState(() => saving = true);
+    try {
+      await widget.onSave(controller.text);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        saving = false;
+        issue = errorMessage(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    final muted = Color.lerp(p.muted, p.text, .3);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(
+        color: issue == null ? p.accent : p.bad,
+        width: 1.5,
+      ),
+    );
+    final button = FilledButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    );
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppLayout.pageInset,
+        vertical: 12,
+      ),
+      constraints: const BoxConstraints(maxWidth: 420),
+      backgroundColor: p.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final compact = bounds.maxHeight < 320;
+          final compactList = compact && widget.multiple;
+          return SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: AppLayout.pageInset,
+              vertical: compact ? 12 : 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: p.accent.withValues(alpha: .14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(widget.icon, color: p.accent, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.title,
+                            style: TextStyle(
+                              color: p.text,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (widget.subtitle != null)
+                            Text(
+                              widget.subtitle!,
+                              style: TextStyle(color: muted, fontSize: 13),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  height: compactList
+                      ? 8
+                      : compact
+                      ? 12
+                      : 20,
+                ),
+                TextField(
+                  controller: controller,
+                  autofocus: !widget.multiple,
+                  enabled: !saving,
+                  minLines: widget.multiple && !compact ? 2 : 1,
+                  maxLines: widget.multiple ? (compact ? 2 : 3) : 1,
+                  keyboardType: widget.multiple
+                      ? TextInputType.multiline
+                      : const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) {
+                    if (issue != null) setState(() => issue = null);
+                  },
+                  style: numberStyle(widget.multiple ? 17 : 24, color: p.text),
+                  decoration: InputDecoration(
+                    hintText: widget.multiple ? '10，20，50，100' : '0.00',
+                    hintStyle: TextStyle(color: p.muted),
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                    prefixText: '¥  ',
+                    prefixStyle: TextStyle(
+                      color: muted,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: compactList ? 8 : 12,
+                    ),
+                    focusedBorder: border,
+                    enabledBorder: issue == null ? null : border,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: issue != null,
+                  child: Text(
+                    issue ?? widget.helper,
+                    style: TextStyle(
+                      color: issue == null ? muted : p.bad,
+                      fontSize: 13,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  height: compactList
+                      ? 8
+                      : compact
+                      ? 16
+                      : 20,
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        style: button.copyWith(
+                          backgroundColor: WidgetStatePropertyAll(p.background),
+                          foregroundColor: WidgetStatePropertyAll(p.text),
+                        ),
+                        onPressed: saving ? null : () => Navigator.pop(context),
+                        child: const Text('取消'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        style: button,
+                        onPressed: saving ? null : save,
+                        child: const Text('保存'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class SettingsPage extends StatelessWidget {
   final BudgetStore store;
   final Future<void> Function() onBudget, onReserve, onMonths;
@@ -1527,68 +1723,39 @@ class SettingsPage extends StatelessWidget {
     }
   }
 
-  Future<void> editQuick(BuildContext context) async {
-    final c = TextEditingController(text: store.quick.map(money).join('，'));
-    String? error;
-    bool saving = false;
-    await showDialog<void>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (dialog, update) => AlertDialog(
-          title: const Text('快捷扣除金额'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                '按显示顺序填写金额，用逗号或换行分隔。删除金额可减少按钮数量。',
-                style: TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: c,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText: '10，20，50，100',
-                  errorText: error,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(dialog),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      try {
-                        final values = c.text.trim().isEmpty
-                            ? <int>[]
-                            : c.text
-                                  .trim()
-                                  .split(RegExp(r'[,，\s]+'))
-                                  .map((v) => parseMoney(v, positive: true))
-                                  .toList();
-                        update(() => saving = true);
-                        await store.change(() => store.quick = values);
-                        if (dialog.mounted) Navigator.pop(dialog);
-                      } catch (e) {
-                        update(() {
-                          saving = false;
-                          error = errorMessage(e);
-                        });
-                      }
-                    },
-              child: const Text('保存'),
-            ),
-          ],
-        ),
-      ),
-    );
-    Future.delayed(const Duration(seconds: 1), c.dispose);
+  Future<void> toggleReserve(BuildContext context, bool enabled) async {
+    if (enabled && store.savedReserve == 0) {
+      await onReserve();
+      return;
+    }
+    try {
+      await store.setReserveEnabled(enabled);
+    } catch (e) {
+      if (context.mounted) feedback(context, errorMessage(e));
+    }
   }
+
+  Future<void> editQuick(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (_) => _AmountSettingsDialog(
+      palette: Palette.all[store.theme],
+      icon: Icons.bolt_outlined,
+      title: '快捷扣除金额',
+      initialValue: store.quick.map(money).join('，'),
+      helper: '按显示顺序填写金额，用逗号或换行分隔。删除金额可减少按钮数量。',
+      multiple: true,
+      onSave: (text) {
+        final values = text.trim().isEmpty
+            ? <int>[]
+            : text
+                  .trim()
+                  .split(RegExp(r'[,，\s]+'))
+                  .map((v) => parseMoney(v, positive: true))
+                  .toList();
+        return store.change(() => store.quick = values);
+      },
+    ),
+  );
 
   Widget rule(Palette p) => Divider(
     height: 1,
@@ -1603,7 +1770,7 @@ class SettingsPage extends StatelessWidget {
     String label,
     VoidCallback action, {
     String? detail,
-    bool? checked,
+    Widget? trailing,
   }) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
     minTileHeight: 68,
@@ -1623,15 +1790,8 @@ class SettingsPage extends StatelessWidget {
               color: Color.lerp(p.muted, p.text, .18),
             ),
           ),
-    trailing: checked == null
-        ? Icon(Icons.chevron_right_rounded, size: 18, color: p.muted)
-        : Icon(
-            checked
-                ? Icons.check_box_rounded
-                : Icons.check_box_outline_blank_rounded,
-            size: 20,
-            color: checked ? p.accent : p.muted,
-          ),
+    trailing:
+        trailing ?? Icon(Icons.chevron_right_rounded, size: 18, color: p.muted),
     onTap: action,
   );
   Widget themeRow(BuildContext context, Palette p, int index) {
@@ -1778,7 +1938,14 @@ class SettingsPage extends StatelessWidget {
                     Icons.savings_outlined,
                     '预备款',
                     onReserve,
-                    detail: '¥ ${displayMoney(money(store.reserve))}',
+                    detail: '¥ ${displayMoney(money(store.savedReserve))}',
+                    trailing: Semantics(
+                      label: '启用预备款',
+                      child: Switch(
+                        value: store.reserveEnabled,
+                        onChanged: (enabled) => toggleReserve(context, enabled),
+                      ),
+                    ),
                   ),
                   rule(p),
                   Semantics(
@@ -1788,7 +1955,13 @@ class SettingsPage extends StatelessWidget {
                       Icons.event_repeat_outlined,
                       '将每月结余归入下个月',
                       () => toggleCarryOver(context),
-                      checked: store.carryOver,
+                      trailing: Icon(
+                        store.carryOver
+                            ? Icons.check_box_rounded
+                            : Icons.check_box_outline_blank_rounded,
+                        size: 20,
+                        color: store.carryOver ? p.accent : p.muted,
+                      ),
                     ),
                   ),
                   rule(p),
@@ -1840,7 +2013,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.3.1\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.3.2\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),
