@@ -1840,7 +1840,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.3.0\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.3.1\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

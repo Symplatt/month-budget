@@ -191,6 +191,10 @@ class _BalanceChartState extends State<BalanceChart> {
                 );
               }
               segment(0, s.total.toDouble(), s.days * 24.0, 0, 1);
+              if (s.reserve > 0) {
+                final reserve = s.reserve.toDouble();
+                segment(0, reserve, s.days * 24.0, reserve, 1);
+              }
               final candidates = [
                 Offset(box.maxWidth - popupWidth - 8, 8),
                 const Offset(8, 8),
@@ -268,6 +272,7 @@ class _BalanceChartState extends State<BalanceChart> {
           children: [
             legend('实际余额', p.accent, false),
             legend('初始预算', p.plan, true),
+            if (s.reserve > 0) legend('预备款', p.dynamicLine, true),
           ],
         ),
       ],
@@ -295,9 +300,15 @@ class ChartPainter extends CustomPainter {
   final Palette p;
   final int? selected;
   ChartPainter(this.s, this.p, this.selected);
-  static double maximumY(MonthStats s) {
+  static double maximumY(MonthStats s) => _axis(s).top;
+
+  static ({double step, int divisions, double top}) _axis(MonthStats s) {
     final maximum =
-        math.max(s.total, s.points.map((e) => e.cents).reduce(math.max)) / 100;
+        s.points.fold<int>(
+          math.max(s.total, s.reserve),
+          (highest, point) => math.max(highest, point.cents),
+        ) /
+        100;
     final rawStep = math.max(maximum / 5, 1.0);
     final power = math
         .pow(10, (math.log(rawStep) / math.ln10).floor())
@@ -310,27 +321,13 @@ class ChartPainter extends CustomPainter {
       10,
     ].map((e) => e * power).firstWhere((e) => e >= rawStep);
     final divisions = math.max(1, (maximum / step).ceil());
-    return step * divisions;
+    return (step: step, divisions: divisions, top: step * divisions);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     final area = Rect.fromLTWH(48, 8, size.width - 60, size.height - 36);
-    final maximum =
-        math.max(s.total, s.points.map((e) => e.cents).reduce(math.max)) / 100;
-    final rawStep = math.max(maximum / 5, 1.0);
-    final power = math
-        .pow(10, (math.log(rawStep) / math.ln10).floor())
-        .toDouble();
-    final step = [
-      1,
-      2,
-      2.5,
-      5,
-      10,
-    ].map((e) => e * power).firstWhere((e) => e >= rawStep);
-    final divisions = math.max(1, (maximum / step).ceil());
-    final top = step * divisions;
+    final (:step, :divisions, :top) = _axis(s);
     Offset pos(int hour, int cents) => Offset(
       area.left + hour / (s.days * 24) * area.width,
       area.bottom - cents / 100 / top * area.height,
@@ -358,7 +355,9 @@ class ChartPainter extends CustomPainter {
       canvas.drawLine(Offset(area.left, y), Offset(area.right, y), grid);
       final v = step * i;
       label(
-        v >= 10000
+        v >= 100000000
+            ? '${(v / 100000000).toStringAsFixed(1)}亿'
+            : v >= 10000
             ? '${(v / 10000).toStringAsFixed(1)}万'
             : (v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)),
         Offset(0, y - 6),
@@ -398,6 +397,14 @@ class ChartPainter extends CustomPainter {
     }
 
     line(pos(0, s.total), pos(s.days * 24, 0), p.plan, dashed: true);
+    if (s.reserve > 0) {
+      line(
+        pos(0, s.reserve),
+        pos(s.days * 24, s.reserve),
+        p.dynamicLine,
+        dashed: true,
+      );
+    }
     final start = pos(0, s.month.opening);
     final path = Path()..moveTo(start.dx, start.dy);
     for (final point in s.points.skip(1)) {

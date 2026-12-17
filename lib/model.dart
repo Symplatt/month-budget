@@ -141,23 +141,23 @@ class MonthStats {
   List<BalancePoint> _withMidnights() {
     final now = asOf;
     if (now == null) return manualPoints;
-    final lastDay = ended(now)
+    final completedDays = ended(now)
         ? days
         : monthKey(now) == key
-        ? now.day
+        ? now.day - 1
         : 0;
     final result = [manualPoints.first];
     var index = 1;
-    for (var day = 1; day < lastDay; day++) {
-      final midnight = day * 24;
+    for (var day = 1; day <= completedDays; day++) {
+      final nextMidnight = day * 24;
       final first = index;
       while (index < manualPoints.length &&
-          manualPoints[index].hour < midnight) {
+          manualPoints[index].hour < nextMidnight) {
         result.add(manualPoints[index++]);
       }
-      // 0点复插：昨日有手动录入就跳过。若昨日完全空白，末点仍是前天的最终余额。
-      if (index == first) {
-        result.add(BalancePoint(midnight, result.last.cents));
+      // 只补已结束的空白日，月初起点已覆盖 1 日零点。
+      if (day > 1 && index == first) {
+        result.add(BalancePoint(nextMidnight - 24, result.last.cents));
       }
     }
     result.addAll(manualPoints.skip(index));

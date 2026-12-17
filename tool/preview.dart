@@ -60,6 +60,7 @@ void main() {
     final now = DateTime.now();
     final key = monthKey(now);
     await store.setBudget(key, 240000);
+    await store.setReserve(60000);
     await store.saveEntry(
       key,
       EntryType.setBalance,
