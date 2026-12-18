@@ -206,8 +206,26 @@ class MonthStats {
       : monthKey(now) == key
       ? days - now.day + 1
       : days;
-  String daily(DateTime now) =>
-      ratio(balance - reserve, remainingDays(now) * 100);
+  String daily(DateTime now) {
+    final remaining = remainingDays(now);
+    if (remaining == 0) return '—';
+
+    // The opening point precedes even the first manual entry at 00:00.
+    final midnight = (days - remaining) * 24;
+    final beforeToday = manualPoints.lastWhere(
+      (point) => point.hour < midnight,
+      orElse: () => manualPoints.first,
+    );
+    // Today's additions raise the budget without counting as negative spending.
+    final additions = month.entries
+        .where((e) => e.type == EntryType.increase && e.time.day == now.day)
+        .fold<int>(0, (sum, e) => sum + e.amount);
+    final available = beforeToday.cents + additions;
+    final spentToday = available - balance;
+    // Subtract today's spending before rounding, including negative half cents.
+    return ratio(available - reserve - spentToday * remaining, remaining * 100);
+  }
+
   String planned(int h) => ratio(total * (days * 24 - h), days * 24 * 100);
   int _surplusCents(int hour, int cents, int budget) {
     final hours = days * 24;

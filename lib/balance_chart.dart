@@ -419,16 +419,6 @@ class ChartPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round,
     );
-    final stride = math.max(1, (s.points.length / 8).ceil());
-    for (var i = 0; i < s.points.length; i++) {
-      if (i % stride != 0 && i != s.points.length - 1) continue;
-      final point = s.points[i];
-      canvas.drawCircle(
-        pos(point.hour, point.cents),
-        2.5,
-        Paint()..color = p.accent,
-      );
-    }
     if (selected != null && selected! < s.points.length) {
       final point = s.points[selected!];
       final o = pos(point.hour, point.cents);
@@ -439,8 +429,6 @@ class ChartPainter extends CustomPainter {
         dashed: true,
         width: 1,
       );
-      canvas.drawCircle(o, 7, Paint()..color = p.card);
-      canvas.drawCircle(o, 5, Paint()..color = p.accent);
     }
   }
 

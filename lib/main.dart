@@ -291,6 +291,115 @@ class _DashboardScrollState extends State<_DashboardScroll> {
   }
 }
 
+// Hand-lettered at a fixed aspect ratio so the strokes scale together.
+class _Wordmark extends CustomPainter {
+  final Palette palette;
+  const _Wordmark(this.palette);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 2.35
+      ..color = Color.lerp(palette.text, palette.accent, .25)!;
+    canvas.save();
+    canvas.scale(size.width / 111, size.height / 26);
+
+    // 月
+    canvas.drawPath(
+      Path()
+        ..moveTo(1.5, 22)
+        ..quadraticBezierTo(5, 18, 4.5, 5)
+        ..quadraticBezierTo(10, 4, 16, 4)
+        ..cubicTo(17.5, 4, 17.5, 4, 17.5, 6)
+        ..lineTo(17.5, 20)
+        ..quadraticBezierTo(17.5, 24, 13, 21)
+        ..moveTo(5, 10.5)
+        ..lineTo(12, 10)
+        ..moveTo(4, 16)
+        ..lineTo(12, 15.5),
+      ink,
+    );
+    // 底
+    canvas.drawPath(
+      Path()
+        ..moveTo(31, 2.5)
+        ..lineTo(32.5, 4.5)
+        ..moveTo(21.5, 21)
+        ..quadraticBezierTo(24.5, 16, 24, 6.5)
+        ..quadraticBezierTo(32, 5, 40.5, 5)
+        ..moveTo(37.5, 9)
+        ..quadraticBezierTo(33, 10.5, 28.5, 10.5)
+        ..lineTo(28.5, 21)
+        ..lineTo(32, 19)
+        ..moveTo(29, 15.5)
+        ..lineTo(40, 14)
+        ..moveTo(34, 10)
+        ..cubicTo(35, 19, 41, 26, 41.5, 19)
+        ..moveTo(33, 22)
+        ..lineTo(34.5, 23),
+      ink..strokeWidth = 2.1,
+    );
+    // 不
+    canvas.drawPath(
+      Path()
+        ..moveTo(45.5, 6)
+        ..quadraticBezierTo(53, 5, 62, 5)
+        ..moveTo(55.5, 5.5)
+        ..quadraticBezierTo(52.5, 12.5, 44.5, 17)
+        ..moveTo(53.5, 11)
+        ..lineTo(53.5, 22)
+        ..moveTo(57.5, 12.5)
+        ..quadraticBezierTo(61, 14, 63, 17),
+      ink..strokeWidth = 2.55,
+    );
+    // 吃
+    canvas.drawPath(
+      Path()
+        ..moveTo(66, 8.5)
+        ..lineTo(66.5, 18)
+        ..lineTo(71.5, 17.5)
+        ..lineTo(72, 8)
+        ..close()
+        ..moveTo(77.5, 3)
+        ..quadraticBezierTo(76.5, 7, 74, 10)
+        ..moveTo(77, 7)
+        ..lineTo(85, 6)
+        ..moveTo(76, 12.5)
+        ..lineTo(83.5, 11.5)
+        ..cubicTo(81, 14, 70, 22, 79.5, 22)
+        ..quadraticBezierTo(86.5, 22, 86, 18.5),
+      ink..strokeWidth = 2.25,
+    );
+    // 土 extends into a small two-leaf sprout.
+    canvas.drawPath(
+      Path()
+        ..moveTo(92, 13.5)
+        ..lineTo(106, 12.5)
+        ..moveTo(99, 8)
+        ..lineTo(99, 20.5)
+        ..moveTo(89.5, 21.5)
+        ..quadraticBezierTo(100, 20, 109, 20.5),
+      ink..strokeWidth = 2.55,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(99, 8.5)
+        ..quadraticBezierTo(92, 9, 92, 3)
+        ..quadraticBezierTo(98, 3, 99, 8.5)
+        ..quadraticBezierTo(100, 1, 107, 1)
+        ..quadraticBezierTo(107, 8, 99, 8.5),
+      Paint()..color = palette.good,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Wordmark oldDelegate) => oldDelegate.palette != palette;
+}
+
 class HomePage extends StatefulWidget {
   final BudgetStore store;
   const HomePage({super.key, required this.store});
@@ -373,7 +482,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             : store.initialized
             ? money(store.data(month).initial)
             : '',
-        helper: reserve ? '计算每日可用时，先从余额中减去预备款。' : '新月份默认沿用此初始预算。',
+        helper: reserve ? '计算今日可用时，先扣除预备款，再按剩余天数分摊。' : '新月份默认沿用此初始预算。',
         onSave: (text) {
           final amount = parseMoney(text);
           return reserve
@@ -428,6 +537,46 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  Widget headerAction(
+    IconData icon,
+    String label,
+    VoidCallback action, {
+    bool showLabel = false,
+  }) {
+    const unit = 48.0;
+    final button = SizedBox(
+      height: unit,
+      width: showLabel ? unit * 2 : unit,
+      child: TextButton(
+        onPressed: action,
+        style: TextButton.styleFrom(
+          foregroundColor: p.muted,
+          iconSize: 20,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          textStyle: const TextStyle(
+            fontFamily: 'sans-serif',
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon),
+            if (showLabel) ...[
+              const SizedBox(width: 4),
+              Flexible(
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    return showLabel ? button : Tooltip(message: label, child: button);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = MonthStats(
@@ -439,38 +588,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final date = monthDate(keyMonth), ended = s.ended(DateTime.now());
     return Scaffold(
       appBar: AppBar(
-        title: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            '月底不吃土',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
-          ),
-        ),
-        titleSpacing: AppLayout.pageInset,
-        actions: [
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: p.muted,
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              textStyle: const TextStyle(
-                fontFamily: 'sans-serif',
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+        titleSpacing: 0,
+        title: Padding(
+          padding: const EdgeInsets.only(left: AppLayout.pageInset, right: 8),
+          child: Semantics(
+            label: '月底不吃土',
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: CustomPaint(
+                painter: _Wordmark(p),
+                size: const Size(111, 26),
               ),
             ),
-            onPressed: entrySheet,
-            icon: const Icon(Icons.add_rounded, size: 19),
-            label: const Text('添加数据'),
           ),
-          IconButton(
-            tooltip: '切换月份',
-            onPressed: chooseMonth,
-            icon: Icon(Icons.calendar_month_outlined, size: 20, color: p.muted),
-          ),
-          IconButton(
-            tooltip: '设置',
-            onPressed: () => Navigator.push(
+        ),
+        actions: [
+          headerAction(Icons.add_rounded, '添加数据', entrySheet, showLabel: true),
+          headerAction(Icons.calendar_month_outlined, '切换月份', chooseMonth),
+          headerAction(
+            Icons.tune_rounded,
+            '设置',
+            () => Navigator.push(
               context,
               MaterialPageRoute<void>(
                 builder: (_) => SettingsPage(
@@ -481,7 +619,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            icon: Icon(Icons.tune_rounded, size: 20, color: p.muted),
           ),
           const SizedBox(width: AppLayout.pageInset),
         ],
@@ -668,26 +805,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // Limit each row separately to keep both edges aligned on short screens.
         final tight = space.maxHeight < (store.initialized ? 124 : 140);
         final amountSize = compact ? 36 : 46;
-        Widget pair(Widget left, Widget right) => Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Expanded(
-              child: FittedBox(
-                alignment: Alignment.centerLeft,
-                fit: BoxFit.scaleDown,
-                child: left,
+        // FittedBox reports its unscaled baseline. Scale the two columns as
+        // one row so the painted baselines still match on short screens.
+        Widget pair(Text left, Text right) => LayoutBuilder(
+          builder: (context, box) {
+            if (box.biggest.isEmpty) return const SizedBox.shrink();
+            Size measure(Text text) {
+              final painter = TextPainter(
+                text: TextSpan(
+                  text: text.data,
+                  style: DefaultTextStyle.of(context).style.merge(text.style),
+                ),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout();
+              final size = painter.size;
+              painter.dispose();
+              return size;
+            }
+
+            final a = measure(left), b = measure(right);
+            final height = a.height > b.height ? a.height : b.height;
+            final width =
+                box.maxWidth *
+                (height / box.maxHeight).clamp(1, double.infinity);
+            final content = a.width + b.width + 8;
+            return FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: content > width ? content : width,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [left, right],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FittedBox(
-                alignment: Alignment.centerRight,
-                fit: BoxFit.scaleDown,
-                child: right,
-              ),
-            ),
-          ],
+            );
+          },
         );
         final heading = TextStyle(color: p.muted, fontSize: 14);
         final label = TextStyle(color: p.muted, fontSize: 12);
@@ -728,7 +883,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   Flexible(
                     flex: 12,
                     child: pair(
-                      Text('每日可用', style: label),
+                      Text('今日可用', style: label),
                       Text('当月总预算', style: label),
                     ),
                   ),
@@ -1764,15 +1919,34 @@ class SettingsPage extends StatelessWidget {
     endIndent: 16,
     color: p.muted.withValues(alpha: .14),
   );
+  Checkbox settingCheckbox(
+    Palette p,
+    bool checked,
+    ValueChanged<bool> onChanged, {
+    String? label,
+  }) => Checkbox(
+    value: checked,
+    semanticLabel: label,
+    onChanged: (value) => onChanged(value!),
+    activeColor: p.accent,
+    checkColor: p.card,
+    side: BorderSide(color: p.muted, width: 2),
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+  );
+
   Widget settingRow(
     Palette p,
     IconData icon,
     String label,
     VoidCallback action, {
     String? detail,
-    Widget? trailing,
+    Checkbox? checkbox,
   }) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    // A 48 dp checkbox includes its own hit padding around the 18 dp mark.
+    contentPadding: EdgeInsets.only(
+      left: AppLayout.cardInset,
+      right: checkbox == null ? AppLayout.cardInset : 0,
+    ),
     minTileHeight: 68,
     minLeadingWidth: 24,
     horizontalTitleGap: 12,
@@ -1791,7 +1965,7 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
     trailing:
-        trailing ?? Icon(Icons.chevron_right_rounded, size: 18, color: p.muted),
+        checkbox ?? Icon(Icons.chevron_right_rounded, size: 18, color: p.muted),
     onTap: action,
   );
   Widget themeRow(BuildContext context, Palette p, int index) {
@@ -1939,28 +2113,24 @@ class SettingsPage extends StatelessWidget {
                     '预备款',
                     onReserve,
                     detail: '¥ ${displayMoney(money(store.savedReserve))}',
-                    trailing: Semantics(
+                    checkbox: settingCheckbox(
+                      p,
+                      store.reserveEnabled,
+                      (enabled) => toggleReserve(context, enabled),
                       label: '启用预备款',
-                      child: Switch(
-                        value: store.reserveEnabled,
-                        onChanged: (enabled) => toggleReserve(context, enabled),
-                      ),
                     ),
                   ),
                   rule(p),
-                  Semantics(
-                    checked: store.carryOver,
+                  MergeSemantics(
                     child: settingRow(
                       p,
                       Icons.event_repeat_outlined,
                       '将每月结余归入下个月',
                       () => toggleCarryOver(context),
-                      trailing: Icon(
-                        store.carryOver
-                            ? Icons.check_box_rounded
-                            : Icons.check_box_outline_blank_rounded,
-                        size: 20,
-                        color: store.carryOver ? p.accent : p.muted,
+                      checkbox: settingCheckbox(
+                        p,
+                        store.carryOver,
+                        (_) => toggleCarryOver(context),
                       ),
                     ),
                   ),
@@ -2013,7 +2183,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.3.2\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.3.3\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

@@ -14,16 +14,17 @@ void main() {
         createdAt: DateTime(2026, 12, day, hour),
         updatedAt: DateTime(2026, 12, day, hour),
       );
-  test('需求三个计算示例与精确金额', () {
+  test('零点设置余额、日内扣除和次日增加生活费', () {
     final set = entry(1, EntryType.setBalance, 150000, 11);
     var s = MonthStats('2026-12', MonthData(240000, [set]));
     expect(s.balance, 150000);
-    expect(s.daily(DateTime(2026, 12, 11)), '71.43');
+    // A manual update at midnight belongs to the new day: 2400 / 21 - 900.
+    expect(s.daily(DateTime(2026, 12, 11)), '-785.71');
     expect(s.planned(s.hour), '1625.81');
     expect(s.surplus(s.hour, s.balance), '-125.81');
     final deduct = entry(2, EntryType.deduct, 5000, 11, 12);
     s = MonthStats('2026-12', MonthData(240000, [set, deduct]));
-    expect(s.daily(DateTime(2026, 12, 11, 12)), '69.05');
+    expect(s.daily(DateTime(2026, 12, 11, 12)), '-835.71');
     s = MonthStats(
       '2026-12',
       MonthData(240000, [set, deduct, entry(3, EntryType.increase, 30000, 12)]),
