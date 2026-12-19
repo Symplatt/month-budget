@@ -291,115 +291,6 @@ class _DashboardScrollState extends State<_DashboardScroll> {
   }
 }
 
-// Hand-lettered at a fixed aspect ratio so the strokes scale together.
-class _Wordmark extends CustomPainter {
-  final Palette palette;
-  const _Wordmark(this.palette);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ink = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = 2.35
-      ..color = Color.lerp(palette.text, palette.accent, .25)!;
-    canvas.save();
-    canvas.scale(size.width / 111, size.height / 26);
-
-    // 月
-    canvas.drawPath(
-      Path()
-        ..moveTo(1.5, 22)
-        ..quadraticBezierTo(5, 18, 4.5, 5)
-        ..quadraticBezierTo(10, 4, 16, 4)
-        ..cubicTo(17.5, 4, 17.5, 4, 17.5, 6)
-        ..lineTo(17.5, 20)
-        ..quadraticBezierTo(17.5, 24, 13, 21)
-        ..moveTo(5, 10.5)
-        ..lineTo(12, 10)
-        ..moveTo(4, 16)
-        ..lineTo(12, 15.5),
-      ink,
-    );
-    // 底
-    canvas.drawPath(
-      Path()
-        ..moveTo(31, 2.5)
-        ..lineTo(32.5, 4.5)
-        ..moveTo(21.5, 21)
-        ..quadraticBezierTo(24.5, 16, 24, 6.5)
-        ..quadraticBezierTo(32, 5, 40.5, 5)
-        ..moveTo(37.5, 9)
-        ..quadraticBezierTo(33, 10.5, 28.5, 10.5)
-        ..lineTo(28.5, 21)
-        ..lineTo(32, 19)
-        ..moveTo(29, 15.5)
-        ..lineTo(40, 14)
-        ..moveTo(34, 10)
-        ..cubicTo(35, 19, 41, 26, 41.5, 19)
-        ..moveTo(33, 22)
-        ..lineTo(34.5, 23),
-      ink..strokeWidth = 2.1,
-    );
-    // 不
-    canvas.drawPath(
-      Path()
-        ..moveTo(45.5, 6)
-        ..quadraticBezierTo(53, 5, 62, 5)
-        ..moveTo(55.5, 5.5)
-        ..quadraticBezierTo(52.5, 12.5, 44.5, 17)
-        ..moveTo(53.5, 11)
-        ..lineTo(53.5, 22)
-        ..moveTo(57.5, 12.5)
-        ..quadraticBezierTo(61, 14, 63, 17),
-      ink..strokeWidth = 2.55,
-    );
-    // 吃
-    canvas.drawPath(
-      Path()
-        ..moveTo(66, 8.5)
-        ..lineTo(66.5, 18)
-        ..lineTo(71.5, 17.5)
-        ..lineTo(72, 8)
-        ..close()
-        ..moveTo(77.5, 3)
-        ..quadraticBezierTo(76.5, 7, 74, 10)
-        ..moveTo(77, 7)
-        ..lineTo(85, 6)
-        ..moveTo(76, 12.5)
-        ..lineTo(83.5, 11.5)
-        ..cubicTo(81, 14, 70, 22, 79.5, 22)
-        ..quadraticBezierTo(86.5, 22, 86, 18.5),
-      ink..strokeWidth = 2.25,
-    );
-    // 土 extends into a small two-leaf sprout.
-    canvas.drawPath(
-      Path()
-        ..moveTo(92, 13.5)
-        ..lineTo(106, 12.5)
-        ..moveTo(99, 8)
-        ..lineTo(99, 20.5)
-        ..moveTo(89.5, 21.5)
-        ..quadraticBezierTo(100, 20, 109, 20.5),
-      ink..strokeWidth = 2.55,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(99, 8.5)
-        ..quadraticBezierTo(92, 9, 92, 3)
-        ..quadraticBezierTo(98, 3, 99, 8.5)
-        ..quadraticBezierTo(100, 1, 107, 1)
-        ..quadraticBezierTo(107, 8, 99, 8.5),
-      Paint()..color = palette.good,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Wordmark oldDelegate) => oldDelegate.palette != palette;
-}
-
 class HomePage extends StatefulWidget {
   final BudgetStore store;
   const HomePage({super.key, required this.store});
@@ -579,26 +470,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
     final s = MonthStats(
       keyMonth,
       store.data(keyMonth),
       reserve: store.reserve,
-      asOf: store.months.containsKey(keyMonth) ? DateTime.now() : null,
+      asOf: store.months.containsKey(keyMonth) ? now : null,
     );
-    final date = monthDate(keyMonth), ended = s.ended(DateTime.now());
+    final date = monthDate(keyMonth), ended = s.ended(now);
+    final previousKey = monthKey(DateTime(date.year, date.month - 1));
+    final previous = store.months[previousKey];
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsets.only(left: AppLayout.pageInset, right: 8),
-          child: Semantics(
-            label: '月底不吃土',
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: CustomPaint(
-                painter: _Wordmark(p),
-                size: const Size(111, 26),
-              ),
+        title: const Padding(
+          padding: EdgeInsets.only(left: AppLayout.pageInset, right: 8),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '月底不吃土',
+              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
             ),
           ),
         ),
@@ -677,6 +568,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 p,
                                 BalanceChart(
                                   stats: s,
+                                  previous: previous == null
+                                      ? null
+                                      : MonthStats(
+                                          previousKey,
+                                          previous,
+                                          reserve: s.reserve,
+                                          asOf: now,
+                                        ),
                                   palette: p,
                                   extraGap: extraGap,
                                 ),
@@ -2183,7 +2082,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.3.3\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.4.0\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),
