@@ -118,7 +118,7 @@
 - 自动处理月份天数、闰年和跨月边界。记录精确到小时，横坐标 `t = D - 1 + H / 24`，横轴范围 `[0, N]`，`N` 为该月实际天数。
 - 实际余额实线止于最后一个趋势点。初始预算使用从 `(0, B)` 到 `(N, 0)` 的虚线，`B` 为当月总预算。
 - 计划余额 `P(t) = B × (1 - t / N)`，累计消费 `B - R`，节余或超支 `R - P(t)`。此处 `t` 使用最新余额时点（含复插），金额箭头对比昨天最后一次更新。
-- 今日可用为 `(当月总预算 - 今日零点前累计消费 - 生效的预备款) / 含今天的剩余整数天数 - 今日累计消费`，可为负数。零点重算，与复插无关。当日 00:00 的手动记录计入当日，新增生活费只提高预算和余额，不冲减消费。月份结束后展示最终余额，除数为零时显示无可用数据。
+- 今日可用为 `(当日分摊余额 - 生效的预备款) / 含今天的剩余整数天数 - 今日累计消费`，可为负数。零点以昨日最终余额重算，与复插无关。当日 00:00 的手动记录计入当日，今日累计消费只累计逐笔余额下降。直接设置余额上升视为退款，以退款后的余额重新分摊，同时保留当天已发生的全部消费，退款不增加总预算。新增生活费提高分摊余额和总预算。月份结束后展示最终余额，除数为零时显示无可用数据。
 - 纵轴从零开始，根据总预算、预备款及实际余额调整上界与刻度；横轴保留每天刻度且避免文字重叠；预备款大于 0 时绘制与初始预算等粗、异色的水平虚线，图例与曲线一致。
 
 ### 界面与配置
@@ -134,7 +134,7 @@
 - 项目名称 `MonthBudget`，目录 `E:\work-space\month-budget`；Dart 工程名 `month_budget`，应用显示名“月底不吃土”。
 - 技术栈：Flutter 3.47.5、Dart 3.13.4，Android Kotlin 平台通道。依赖由 `pubspec.yaml` 与 `pubspec.lock` 管理；使用 SDK 自带 Material 和中文本地化，无后端、业务端口或账号配置。
 - `lib/model.dart` 管理整数分、历史重算和持久化；`lib/main.dart` 为页面及录入；`lib/balance_chart.dart` 为图表；`lib/palette.dart` 为主题；`android/` 包含平台、构建与原子文件写入代码。
-- 当前版本 `1.4.0+17`；Android `versionCode` 随构建号递增；Tag 约定 `vMAJOR.MINOR.PATCH`。本地 Git 使用 main 分支；仓库为公有 Symplatt/month-budget。每次软件更新完成后提交并 Push 最新源码，创建对应版本 Tag 与 Release，上传常规安卓手机使用的 ARM64 APK。
+- 当前版本 `1.4.1+18`；Android `versionCode` 随构建号递增；Tag 约定 `vMAJOR.MINOR.PATCH`。本地 Git 使用 main 分支；仓库为公有 Symplatt/month-budget。每次软件更新完成后提交并 Push 最新源码，创建对应版本 Tag 与 Release，上传常规安卓手机使用的 ARM64 APK。
 - 平台为 Android ARM64，最低 API 24、目标与编译 API 36；应用包名 `cn.symplatt.month_budget`。iOS 暂不在当前构建范围。
 - 构建使用 NDK 28.2.13676358、AGP 8.11.1、Kotlin 2.2.20、Gradle 8.14；这些版本是当前已验证组合。构建工具路径属于本机配置，不提交 `local.properties`。
 - 运行：`flutter pub get`、`flutter run`。相关验证：`dart analyze lib`、`flutter test test/widget_test.dart`。只按改动需要执行，不默认每轮全量检查。

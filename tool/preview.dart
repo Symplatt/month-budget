@@ -80,8 +80,8 @@ void main() {
       DateTime(now.year, now.month, now.day, 0),
     );
     final boundary = GlobalKey();
-    Future<void> capture(String name) async {
-      await tester.pumpAndSettle();
+    Future<void> capture(String name, {bool settle = true}) async {
+      if (settle) await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       final render =
           boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
@@ -220,6 +220,45 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.resetPadding();
     await tester.pumpAndSettle();
+    final chart = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is ChartPainter,
+    );
+    final center = tester.getCenter(chart);
+    final monthDays =
+        (tester.widget<CustomPaint>(chart).painter as ChartPainter).range.days;
+    Future<void> pinch(bool zoomIn) async {
+      final left = await tester.startGesture(center - const Offset(30, 0));
+      final right = await tester.startGesture(center + const Offset(30, 0));
+      await left.moveBy(Offset(zoomIn ? -20 : 20, 0));
+      await right.moveBy(Offset(zoomIn ? 20 : -20, 0));
+      await left.up();
+      await right.up();
+      await tester.pump();
+    }
+
+    List<int> visibleRanges() => tester
+        .widgetList<CustomPaint>(chart)
+        .map((widget) => (widget.painter as ChartPainter).range.days)
+        .toList();
+
+    await capture('chart-month-view');
+    await pinch(true);
+    await tester.pump(const Duration(milliseconds: 45));
+    expect(visibleRanges(), containsAll([monthDays, 7]));
+    await capture('chart-zoom-outgoing', settle: false);
+    await tester.pump(const Duration(milliseconds: 90));
+    await capture('chart-zoom-transition', settle: false);
+    await capture('chart-week-view');
+    expect(visibleRanges(), [7]);
+    await pinch(false);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(visibleRanges(), containsAll([7, monthDays]));
+    await pinch(true);
+    await tester.pumpAndSettle();
+    expect(visibleRanges(), [7]);
+    await pinch(false);
+    await tester.pumpAndSettle();
+    expect(visibleRanges(), [monthDays]);
     await tester.tap(
       find.byWidgetPredicate(
         (widget) => widget is CustomPaint && widget.painter is ChartPainter,

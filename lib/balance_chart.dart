@@ -102,6 +102,7 @@ class _BalanceChartState extends State<BalanceChart> {
 
   Widget _plot(BuildContext context, BoxConstraints box) {
     final s = widget.stats;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final plot = _Plot(range, box.biggest);
     final point = selected == null ? null : range.points[selected!];
     void select(Offset position) {
@@ -152,13 +153,25 @@ class _BalanceChartState extends State<BalanceChart> {
                     ),
                   ),
                   tween: Tween(begin: 0, end: 1),
-                  duration: MediaQuery.disableAnimationsOf(context)
+                  duration: reduceMotion
                       ? Duration.zero
                       : const Duration(milliseconds: 220),
                   builder: (context, value, child) =>
                       Opacity(opacity: value, child: child),
-                  child: CustomPaint(
-                    painter: ChartPainter._(plot, widget.palette, selected),
+                  child: AnimatedSwitcher(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    // Fade through to avoid superimposing two sets of dates
+                    // and balances during the change of scale.
+                    switchInCurve: const Interval(.5, 1, curve: Curves.easeOut),
+                    switchOutCurve: const Interval(.5, 1, curve: Curves.easeIn),
+                    child: SizedBox.expand(
+                      key: ValueKey(weekly),
+                      child: CustomPaint(
+                        painter: ChartPainter._(plot, widget.palette, selected),
+                      ),
+                    ),
                   ),
                 ),
               ),

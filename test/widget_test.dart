@@ -60,6 +60,41 @@ void main() {
     expect(MonthStats('2025-02', MonthData(0)).days, 28);
     expect(MonthStats('2026-12', m).daily(DateTime(2027, 1, 1)), '—');
   });
+  test('退款重新分摊余额，但保留今日全部扣款', () {
+    final entries = [
+      entry(1, EntryType.setBalance, 61000, 21, 23),
+      entry(2, EntryType.setBalance, 60000, 22),
+      entry(3, EntryType.setBalance, 70000, 22, 10),
+      entry(4, EntryType.setBalance, 69000, 22, 10),
+    ];
+    final now = DateTime(2026, 12, 22, 11);
+    final stats = MonthStats('2026-12', MonthData(240000, entries));
+    expect(stats.daily(now), '50.00');
+    expect(stats.balance, 69000);
+    expect(stats.total, 240000);
+    expect(stats.extra, 0);
+    expect(stats.daily(DateTime(2026, 12, 23)), '76.67');
+    expect(
+      MonthStats(
+        '2026-12',
+        MonthData(240000, entries),
+        reserve: 5000,
+      ).daily(now),
+      '45.00',
+    );
+
+    final updated = MonthStats(
+      '2026-12',
+      MonthData(240000, [
+        ...entries,
+        entry(5, EntryType.setBalance, 71000, 22, 12),
+        entry(6, EntryType.increase, 3000, 22, 13),
+        entry(7, EntryType.deduct, 500, 22, 14),
+      ]),
+    );
+    expect(updated.daily(DateTime(2026, 12, 22, 15)), '49.00');
+    expect(updated.total, 243000);
+  });
   testWidgets('首页首屏按钮与窄屏布局', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;

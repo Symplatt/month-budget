@@ -212,16 +212,23 @@ class MonthStats {
 
     // The opening point precedes even the first manual entry at 00:00.
     final midnight = (days - remaining) * 24;
-    final beforeToday = manualPoints.lastWhere(
-      (point) => point.hour < midnight,
-      orElse: () => manualPoints.first,
-    );
-    // Today's additions raise the budget without counting as negative spending.
-    final additions = month.entries
-        .where((e) => e.type == EntryType.increase && e.time.day == now.day)
-        .fold<int>(0, (sum, e) => sum + e.amount);
-    final available = beforeToday.cents + additions;
-    final spentToday = available - balance;
+    var available = manualPoints.first.cents;
+    var previous = available;
+    var spentToday = 0;
+    for (final point in manualPoints.skip(1)) {
+      final delta = point.cents - previous;
+      if (point.hour < midnight) {
+        available = point.cents;
+      } else if (delta < 0) {
+        spentToday -= delta;
+      } else if (point.entry!.type == EntryType.increase) {
+        available += delta;
+      } else if (delta > 0) {
+        // 退款按恢复后的余额重新分摊，保留当天已发生的全部消费。
+        available = point.cents;
+      }
+      previous = point.cents;
+    }
     // Subtract today's spending before rounding, including negative half cents.
     return ratio(available - reserve - spentToday * remaining, remaining * 100);
   }
