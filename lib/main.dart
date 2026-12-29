@@ -888,7 +888,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           pair(
             '额外生活费',
             '¥ ${money(s.extra)}',
-            over ? '累计超支' : (surplus == '0.00' ? '累计节余' : '当前盈余'),
+            over ? '当前超支' : (surplus == '0.00' ? '累计节余' : '累计盈余'),
             '¥ ${surplus.replaceFirst('-', '')}',
             rightColor: over ? p.bad : p.good,
             direction: s.surplusDirection,
@@ -2082,7 +2082,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.4.1\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.5.0\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

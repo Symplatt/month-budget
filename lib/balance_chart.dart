@@ -30,7 +30,10 @@ class _BalanceChartState extends State<BalanceChart> {
   int? chartPointer;
   bool pinching = false;
   bool weekly = false;
+  bool spending = false;
   late ChartRange range = _range();
+
+  String get title => spending ? '每日消费' : '余额趋势';
 
   ChartRange _range() => weekly
       ? ChartRange.week(widget.stats, widget.previous)
@@ -45,11 +48,14 @@ class _BalanceChartState extends State<BalanceChart> {
       final old = range;
       range = _range();
       final i = selected;
-      if (i != null &&
-          (i >= range.points.length ||
-              old.start != range.start ||
-              old.points[i].time != range.points[i].time ||
-              old.points[i].cents != range.points[i].cents)) {
+      if (i == null) return;
+      if (old.start != range.start ||
+          (spending
+              ? i >= range.days ||
+                    old.spendingCents[i] != range.spendingCents[i]
+              : i >= range.points.length ||
+                    old.points[i].time != range.points[i].time ||
+                    old.points[i].cents != range.points[i].cents)) {
         selected = null;
       }
     }
@@ -76,24 +82,55 @@ class _BalanceChartState extends State<BalanceChart> {
       children: [
         Row(
           children: [
-            const Text(
-              '余额趋势',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            const Spacer(),
-            Text('单位：元', style: TextStyle(fontSize: 12, color: p.muted)),
+            IconButton.filledTonal(
+              tooltip: spending ? '切换到余额趋势' : '切换到每日消费',
+              style: IconButton.styleFrom(
+                foregroundColor: p.text,
+                backgroundColor: p.accent.withValues(alpha: .16),
+                minimumSize: const Size(48, 32),
+                padding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: Icon(
+                spending ? Icons.show_chart_rounded : Icons.bar_chart_rounded,
+              ),
+              onPressed: () => setState(() {
+                spending = !spending;
+                selected = null;
+              }),
+            ),
           ],
         ),
-        SizedBox(height: 8 + widget.extraGap),
+        SizedBox(height: widget.extraGap),
         Expanded(child: LayoutBuilder(builder: _plot)),
         SizedBox(height: 8 + widget.extraGap),
         Wrap(
           spacing: 16,
           runSpacing: 8,
           children: [
-            legend('实际余额', p.accent, false),
-            legend('初始预算', p.plan, true),
-            if (s.reserve > 0) legend('预备款', p.dynamicLine, true),
+            if (spending) ...[
+              legend('消费金额', p.accent, bar: true),
+              legend(
+                '平均每日生活费 ¥${range.averageLabel}',
+                p.dynamicLine,
+                dashed: true,
+              ),
+            ] else ...[
+              legend('实际余额', p.accent),
+              legend('初始预算', p.plan, dashed: true),
+              if (s.reserve > 0) legend('预备款', p.dynamicLine, dashed: true),
+            ],
           ],
         ),
       ],
@@ -103,16 +140,17 @@ class _BalanceChartState extends State<BalanceChart> {
   Widget _plot(BuildContext context, BoxConstraints box) {
     final s = widget.stats;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final plot = _Plot(range, box.biggest);
-    final point = selected == null ? null : range.points[selected!];
+    final plot = _Plot(range, box.biggest, spending);
+    final index = selected;
     void select(Offset position) {
-      if (pinching || range.points.isEmpty) return;
-      final index = plot.nearest(position.dx);
-      if (index != selected) setState(() => selected = index);
+      if (pinching) return;
+      final next = plot.nearest(position.dx);
+      if (next != selected) setState(() => selected = next);
     }
 
     return Semantics(
-      label: '余额趋势图，${weekly ? '近七日' : '整月'}，双指缩放切换范围，点按或长按左右滑动查看余额',
+      label:
+          '$title图，${weekly ? '近七日' : '整月'}，双指缩放切换范围，点按或长按左右滑动查看${spending ? '消费' : '余额'}',
       child: RawGestureDetector(
         gestures: {
           _ChartPinch: GestureRecognizerFactoryWithHandlers<_ChartPinch>(
@@ -167,7 +205,7 @@ class _BalanceChartState extends State<BalanceChart> {
                     switchInCurve: const Interval(.5, 1, curve: Curves.easeOut),
                     switchOutCurve: const Interval(.5, 1, curve: Curves.easeIn),
                     child: SizedBox.expand(
-                      key: ValueKey(weekly),
+                      key: ValueKey((weekly, spending)),
                       child: CustomPaint(
                         painter: ChartPainter._(plot, widget.palette, selected),
                       ),
@@ -176,9 +214,9 @@ class _BalanceChartState extends State<BalanceChart> {
                 ),
               ),
             ),
-            if (point != null)
+            if (index != null)
               CustomSingleChildLayout(
-                delegate: _PopupLayout(plot, point),
+                delegate: _PopupLayout(plot, index),
                 child: TapRegion(
                   onTapOutside: (event) {
                     dismissedPointer = event.pointer;
@@ -203,17 +241,7 @@ class _BalanceChartState extends State<BalanceChart> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              point.opening && !weekly
-                                  ? '月初预算'
-                                  : recordTime(point.time),
-                            ),
-                            const SizedBox(height: 4),
-                            Text('实际余额 ¥${money(point.cents)}'),
-                            Text('计划余额 ¥${point.planned}'),
-                            Text('节余 / 超支 ¥${point.surplus}'),
-                          ],
+                          children: _details(plot, index),
                         ),
                       ),
                     ),
@@ -226,20 +254,50 @@ class _BalanceChartState extends State<BalanceChart> {
     );
   }
 
-  Widget legend(String label, Color color, bool dashed) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      SizedBox(
-        width: 16,
-        child: Text(
-          dashed ? '┄' : '━',
-          style: TextStyle(color: color, fontWeight: FontWeight.w900),
-        ),
+  List<Widget> _details(_Plot plot, int index) {
+    if (spending) {
+      final day = plot.date(index);
+      return [
+        Text('${day.month}月${day.day}日'),
+        const SizedBox(height: 4),
+        Text('当日消费 ¥${money(range.spendingCents[index]!)}'),
+        Text('平均每日生活费 ¥${range.averageLabel}'),
+      ];
+    }
+    final point = range.points[index];
+    return [
+      Text(point.opening && !weekly ? '月初预算' : recordTime(point.time)),
+      const SizedBox(height: 4),
+      Text('实际余额 ¥${money(point.cents)}'),
+      Text('计划余额 ¥${point.planned}'),
+      Text('节余 / 超支 ¥${point.surplus}'),
+    ];
+  }
+
+  Widget legend(
+    String label,
+    Color color, {
+    bool dashed = false,
+    bool bar = false,
+  }) {
+    final marker = Container(
+      width: bar ? 8 : (dashed ? 6 : 16),
+      height: bar ? 11 : (dashed ? 2 : 3),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(2),
       ),
-      const SizedBox(width: 4),
-      Text(label, style: const TextStyle(fontSize: 11)),
-    ],
-  );
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        marker,
+        if (dashed) ...[const SizedBox(width: 4), marker],
+        const SizedBox(width: 4),
+        Flexible(child: Text(label, style: const TextStyle(fontSize: 11))),
+      ],
+    );
+  }
 }
 
 // A single finger remains free to scroll the dashboard. Claim both pointers
@@ -299,11 +357,17 @@ class _ChartPinch extends OneSequenceGestureRecognizer {
 
 class _Plot {
   final ChartRange range;
+  final bool spending;
   final Rect area;
   late final axis = _axis();
 
-  _Plot(this.range, Size size)
-    : area = Rect.fromLTWH(48, 8, size.width - 60, size.height - 36);
+  _Plot(this.range, Size size, this.spending)
+    : area = Rect.fromLTWH(
+        48,
+        8,
+        size.width - 60,
+        math.max(0, size.height - 36),
+      );
 
   Offset pos(int hour, num cents) => Offset(
     area.left + hour / (range.days * 24) * area.width,
@@ -311,8 +375,26 @@ class _Plot {
   );
   Offset point(ChartPoint p) => pos(p.hour, p.cents);
 
-  int nearest(double dx) {
+  DateTime date(int day) {
+    final start = range.start;
+    return DateTime(start.year, start.month, start.day + day);
+  }
+
+  // Every day owns one full interval, with the bar and tick at its center.
+  Offset barTop(int day) => pos(day * 24 + 12, range.spendingCents[day]!);
+  Offset anchor(int index) =>
+      spending ? barTop(index) : point(range.points[index]);
+
+  int? nearest(double dx) {
+    if (spending) {
+      final day = ((dx - area.left) / area.width * range.days).floor();
+      if (day < 0 || day >= range.days || range.spendingCents[day] == null) {
+        return null;
+      }
+      return day;
+    }
     final points = range.points;
+    if (points.isEmpty) return null;
     final hours = range.days * 24;
     final h = ((dx - area.left) / area.width * hours).clamp(0, hours);
     var index = 0;
@@ -341,18 +423,16 @@ class _Plot {
   }
 
   ({double step, int divisions, double top}) _axis() {
-    final maximum = range.maximumCents / 100;
-    final rawStep = math.max(maximum / 5, 1.0);
+    final maximum =
+        (spending ? range.spendingMaximumCents : range.maximumCents) / 100;
+    final rawStep = math.max(maximum / 5, spending && maximum > 0 ? .01 : 1.0);
     final power = math
         .pow(10, (math.log(rawStep) / math.ln10).floor())
         .toDouble();
-    final step = [
-      1,
-      2,
-      2.5,
-      5,
-      10,
-    ].map((e) => e * power).firstWhere((e) => e >= rawStep);
+    final step = [1, 2, 2.5, 5, 10]
+        .where((e) => power >= .1 || e != 2.5)
+        .map((e) => e * power)
+        .firstWhere((e) => e >= rawStep);
     final divisions = math.max(1, (maximum / step).ceil());
     return (step: step, divisions: divisions, top: step * divisions);
   }
@@ -362,8 +442,8 @@ class _Plot {
 // selected point and guide clear, then minimize overlaps with the trend lines.
 class _PopupLayout extends SingleChildLayoutDelegate {
   final _Plot plot;
-  final ChartPoint point;
-  _PopupLayout(this.plot, this.point);
+  final int index;
+  _PopupLayout(this.plot, this.index);
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -371,7 +451,7 @@ class _PopupLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final selected = plot.point(point);
+    final selected = plot.anchor(index);
     // Stay inside the grid. For oversized text use the unlabelled top and
     // right margins before encroaching on the amounts or dates.
     final area = plot.area;
@@ -401,22 +481,30 @@ class _PopupLayout extends SingleChildLayoutDelegate {
       }
     }
 
-    for (final segment in plot.range.segments) {
-      final points = segment.points;
-      for (var i = 1; i < points.length; i++) {
-        score(plot.point(points[i - 1]), plot.point(points[i]), 3);
+    if (plot.spending) {
+      for (var day = 0; day < plot.range.days; day++) {
+        if ((plot.range.spendingCents[day] ?? 0) == 0) continue;
+        final top = plot.barTop(day);
+        score(top, Offset(top.dx, area.bottom), 3);
       }
-      score(
-        plot.pos(segment.startHour, segment.startPlanCents),
-        plot.pos(segment.endHour, segment.endPlanCents),
-        1,
-      );
-      if (segment.reserve > 0) {
+    } else {
+      for (final segment in plot.range.segments) {
+        final points = segment.points;
+        for (var i = 1; i < points.length; i++) {
+          score(plot.point(points[i - 1]), plot.point(points[i]), 3);
+        }
         score(
-          plot.pos(segment.startHour, segment.reserve),
-          plot.pos(segment.endHour, segment.reserve),
+          plot.pos(segment.startHour, segment.startPlanCents),
+          plot.pos(segment.endHour, segment.endPlanCents),
           1,
         );
+        if (segment.reserve > 0) {
+          score(
+            plot.pos(segment.startHour, segment.reserve),
+            plot.pos(segment.endHour, segment.reserve),
+            1,
+          );
+        }
       }
     }
 
@@ -433,7 +521,7 @@ class _PopupLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_PopupLayout oldDelegate) =>
-      plot != oldDelegate.plot || point != oldDelegate.point;
+      plot != oldDelegate.plot || index != oldDelegate.index;
 }
 
 class ChartPainter extends CustomPainter {
@@ -476,25 +564,35 @@ class ChartPainter extends CustomPainter {
             ? '${(v / 100000000).toStringAsFixed(1)}亿'
             : v >= 10000
             ? '${(v / 10000).toStringAsFixed(1)}万'
-            : (v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)),
+            : v.toStringAsFixed(
+                step < 1
+                    ? 2
+                    : v % 1 == 0
+                    ? 0
+                    : 1,
+              ),
         Offset(0, y - 6),
       );
     }
+    final spending = _plot.spending;
     for (var d = 0; d <= range.days; d++) {
-      final x = area.left + d / range.days * area.width;
+      if (spending && d == range.days) break;
+      final x = area.left + (d + (spending ? .5 : 0)) / range.days * area.width;
       canvas.drawLine(Offset(x, area.bottom), Offset(x, area.bottom + 4), grid);
       if (range.days == 7) {
         if (d == range.days) break;
-        final start = range.start;
-        final date = DateTime(start.year, start.month, start.day + d);
+        final date = _plot.date(d);
         final text = d == 0 || date.day == 1
             ? '${date.month}/${date.day}'
             : '${date.day}';
         label(text, Offset(x, area.bottom + 12), center: true);
-      } else if (d == 0 ||
-          d == range.days ||
-          (d % 5 == 0 && range.days - d > 2)) {
-        label('$d', Offset(x, area.bottom + 12), center: true);
+      } else {
+        final tick = spending ? d + 1 : d;
+        if (d == 0 ||
+            tick == range.days ||
+            (tick % 5 == 0 && range.days - tick > 2)) {
+          label('$tick', Offset(x, area.bottom + 12), center: true);
+        }
       }
     }
     void line(
@@ -523,47 +621,77 @@ class ChartPainter extends CustomPainter {
       }
     }
 
-    for (final segment in range.segments) {
-      final start = pos(segment.startHour, segment.startPlanCents);
-      final end = pos(segment.endHour, segment.endPlanCents);
-      line(start, end, p.plan, dashed: true);
-      if (segment.reserve > 0) {
-        line(
-          pos(segment.startHour, segment.reserve),
-          pos(segment.endHour, segment.reserve),
-          p.dynamicLine,
-          dashed: true,
+    if (spending) {
+      final width = math.min(28.0, area.width / range.days * .68);
+      final radius = Radius.circular(math.min(width / 2, 4));
+      final paint = Paint();
+      for (var day = 0; day < range.days; day++) {
+        if ((range.spendingCents[day] ?? 0) == 0) continue;
+        final top = _plot.barTop(day);
+        final rect = Rect.fromLTRB(
+          top.dx - width / 2,
+          top.dy,
+          top.dx + width / 2,
+          area.bottom,
+        );
+        paint.color = p.accent.withValues(
+          alpha: selected == null || day == selected ? 1 : .55,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(rect, topLeft: radius, topRight: radius),
+          paint,
         );
       }
-      if (segment.points.isEmpty) continue;
-      final first = _plot.point(segment.points.first);
-      final stroke = Paint()..color = p.accent;
-      if (segment.points.length == 1) {
-        if (segment.points.first.hour >= segment.startHour) {
-          canvas.drawCircle(first, 2.8, stroke);
+      line(
+        pos(0, range.averageCents),
+        pos(range.days * 24, range.averageCents),
+        p.dynamicLine,
+        dashed: true,
+        width: 2,
+      );
+    } else {
+      for (final segment in range.segments) {
+        final start = pos(segment.startHour, segment.startPlanCents);
+        final end = pos(segment.endHour, segment.endPlanCents);
+        line(start, end, p.plan, dashed: true);
+        if (segment.reserve > 0) {
+          line(
+            pos(segment.startHour, segment.reserve),
+            pos(segment.endHour, segment.reserve),
+            p.dynamicLine,
+            dashed: true,
+          );
         }
-      } else {
-        canvas.save();
-        canvas.clipRect(
-          Rect.fromLTRB(start.dx, area.top - 2, end.dx, area.bottom + 2),
-        );
-        final path = Path()..moveTo(first.dx, first.dy);
-        for (final point in segment.points.skip(1)) {
-          final o = _plot.point(point);
-          path.lineTo(o.dx, o.dy);
+        if (segment.points.isEmpty) continue;
+        final first = _plot.point(segment.points.first);
+        final stroke = Paint()..color = p.accent;
+        if (segment.points.length == 1) {
+          if (segment.points.first.hour >= segment.startHour) {
+            canvas.drawCircle(first, 2.8, stroke);
+          }
+        } else {
+          canvas.save();
+          canvas.clipRect(
+            Rect.fromLTRB(start.dx, area.top - 2, end.dx, area.bottom + 2),
+          );
+          final path = Path()..moveTo(first.dx, first.dy);
+          for (final point in segment.points.skip(1)) {
+            final o = _plot.point(point);
+            path.lineTo(o.dx, o.dy);
+          }
+          canvas.drawPath(
+            path,
+            stroke
+              ..strokeWidth = 2.8
+              ..style = PaintingStyle.stroke
+              ..strokeJoin = StrokeJoin.round,
+          );
+          canvas.restore();
         }
-        canvas.drawPath(
-          path,
-          stroke
-            ..strokeWidth = 2.8
-            ..style = PaintingStyle.stroke
-            ..strokeJoin = StrokeJoin.round,
-        );
-        canvas.restore();
       }
     }
     if (selected != null) {
-      final o = _plot.point(range.points[selected!]);
+      final o = _plot.anchor(selected!);
       line(
         Offset(o.dx, area.top),
         Offset(o.dx, area.bottom),
@@ -579,6 +707,7 @@ class ChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant ChartPainter oldDelegate) =>
       range != oldDelegate.range ||
+      _plot.spending != oldDelegate._plot.spending ||
       p != oldDelegate.p ||
       selected != oldDelegate.selected;
 }

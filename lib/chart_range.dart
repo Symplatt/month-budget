@@ -22,12 +22,16 @@ class ChartPoint {
 /// A calendar month clipped to the visible range. A rollover starts a new
 /// path so the new budget is never drawn as a change in last month's balance.
 class ChartSegment {
+  final MonthStats _stats;
+  final int _offset;
   final int startHour, endHour, reserve;
   final double startPlanCents, endPlanCents;
   final List<ChartPoint> points;
 
   ChartSegment._(MonthStats stats, int offset, int hours)
-    : startHour = math.max(0, offset),
+    : _stats = stats,
+      _offset = offset,
+      startHour = math.max(0, offset),
       endHour = math.min(hours, offset + stats.days * 24),
       reserve = stats.reserve,
       points = [],
@@ -64,9 +68,37 @@ class ChartRange {
         if (point.hour >= 0) point,
   ];
   final int maximumCents;
+  final double averageCents;
+  final String averageLabel;
+  late final List<int?> spendingCents = _visibleSpending();
+  late final int spendingMaximumCents = spendingCents.whereType<int>().fold(
+    averageCents.ceil(),
+    math.max,
+  );
+
+  List<int?> _visibleSpending() {
+    // 跨月时按各自月份的月初余额统计。未到的日期和缺失月份不显示为零消费。
+    final result = List<int?>.filled(days, null);
+    for (final segment in segments) {
+      final stats = segment._stats;
+      final now = stats.asOf ?? DateTime.now();
+      final elapsed = stats.ended(now)
+          ? stats.days
+          : monthKey(now) == stats.key
+          ? now.day
+          : 0;
+      for (var h = segment.startHour; h < segment.endHour; h += 24) {
+        final index = (h - segment._offset) ~/ 24;
+        if (index < elapsed) result[h ~/ 24] = stats.dailySpending[index];
+      }
+    }
+    return result;
+  }
 
   ChartRange._(this.start, this.days, this.segments, MonthStats stats)
-    : maximumCents = segments.fold(
+    : averageCents = stats.total / stats.days,
+      averageLabel = ratio(stats.total, stats.days * 100),
+      maximumCents = segments.fold(
         math.max(stats.total, stats.reserve),
         (highest, segment) => segment.points.fold(
           math.max(highest, segment.startPlanCents.ceil()),

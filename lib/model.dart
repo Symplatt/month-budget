@@ -126,6 +126,7 @@ class MonthStats {
   ).day;
   late final List<BalancePoint> manualPoints = _calculate();
   late final List<BalancePoint> points = _withMidnights();
+  late final List<int> dailySpending = _dailySpending();
   final DateTime? asOf;
   final int reserve;
   MonthStats(this.key, this.month, {this.asOf, this.reserve = 0});
@@ -199,6 +200,19 @@ class MonthStats {
   int get total => month.opening + extra;
   int get balance => points.last.cents;
   int get hour => points.last.hour;
+
+  // 按实际录入顺序累计每次余额下降，避免退款抵消同一天的消费。
+  List<int> _dailySpending() {
+    final spent = List<int>.filled(days, 0);
+    var previous = manualPoints.first.cents;
+    for (final point in manualPoints.skip(1)) {
+      final decrease = previous - point.cents;
+      if (decrease > 0) spent[point.hour ~/ 24] += decrease;
+      previous = point.cents;
+    }
+    return spent;
+  }
+
   bool ended(DateTime now) =>
       !now.isBefore(DateTime(monthDate(key).year, monthDate(key).month + 1));
   int remainingDays(DateTime now) => ended(now)
@@ -214,13 +228,11 @@ class MonthStats {
     final midnight = (days - remaining) * 24;
     var available = manualPoints.first.cents;
     var previous = available;
-    var spentToday = 0;
+    final spentToday = dailySpending[days - remaining];
     for (final point in manualPoints.skip(1)) {
       final delta = point.cents - previous;
       if (point.hour < midnight) {
         available = point.cents;
-      } else if (delta < 0) {
-        spentToday -= delta;
       } else if (point.entry!.type == EntryType.increase) {
         available += delta;
       } else if (delta > 0) {
