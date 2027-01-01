@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -125,7 +126,7 @@ class MonthStats {
     0,
   ).day;
   late final List<BalancePoint> manualPoints = _calculate();
-  late final List<BalancePoint> points = _withMidnights();
+  late final List<BalancePoint> points = _trendPoints();
   late final List<int> dailySpending = _dailySpending();
   final DateTime? asOf;
   final int reserve;
@@ -135,6 +136,22 @@ class MonthStats {
     final start = monthDate(key);
     return point.entry?.time ??
         DateTime(start.year, start.month, 1 + point.hour ~/ 24);
+  }
+
+  // 流水仍按到账顺序验算。趋势点只补上当时尚未到账的部分，避免重复计入。
+  List<BalancePoint> _trendPoints() {
+    final source = _withMidnights();
+    var pending = extra;
+    if (pending == 0) return source;
+    return source.map((point) {
+      final entry = point.entry;
+      if (entry != null && entry.type == EntryType.increase) {
+        pending -= entry.amount;
+      }
+      return pending == 0
+          ? point
+          : BalancePoint(point.hour, point.cents + pending, entry);
+    }).toList();
   }
 
   // Only dated views need midnight balances. Rebuild from manual entries
@@ -194,12 +211,13 @@ class MonthStats {
     return result;
   }
 
-  int get extra => month.entries
+  late final int extra = month.entries
       .where((e) => e.type == EntryType.increase)
       .fold(0, (s, e) => s + e.amount);
   int get total => month.opening + extra;
-  int get balance => points.last.cents;
-  int get hour => points.last.hour;
+  // 结转是月初已有的盈余，只有当月生活费（含追加）按天分配。
+  int get planBudget => month.initial + extra;
+  int get balance => manualPoints.last.cents;
 
   // 按实际录入顺序累计每次余额下降，避免退款抵消同一天的消费。
   List<int> _dailySpending() {
@@ -245,30 +263,42 @@ class MonthStats {
     return ratio(available - reserve - spentToday * remaining, remaining * 100);
   }
 
-  String planned(int h) => ratio(total * (days * 24 - h), days * 24 * 100);
-  int _surplusCents(int hour, int cents, int budget) {
-    final hours = days * 24;
-    final delta = cents * hours - budget * (hours - hour);
-    return delta.sign * ((delta.abs() + hours ~/ 2) ~/ hours);
+  // 当天从零点起即计入一天额度，无须等待当天第一笔记录。
+  int get _executionDay {
+    final now = asOf ?? DateTime.now();
+    if (ended(now)) return days;
+    return monthKey(now) == key ? now.day : 0;
   }
 
-  String surplus(int h, int cents) => money(_surplusCents(h, cents, total));
+  int _planNumerator(int day) => planBudget * (days - day);
+  String plannedForDay(int day) => ratio(_planNumerator(day), days * 100);
+
+  int _openingForDay(int day) =>
+      day <= 1 ? total : points.lastWhere((p) => p.hour < (day - 1) * 24).cents;
+
+  int _surplusCents(int day, int cents) {
+    // 以整月天数为公分母。超支含今天的额度，盈余最多保留到昨日结余。
+    var delta = cents * days - _planNumerator(day);
+    if (delta > 0) {
+      final prior = _openingForDay(day) * days - _planNumerator(day - 1);
+      delta = math.min(delta, math.max(0, prior));
+    }
+    return delta.sign * ((delta.abs() + days ~/ 2) ~/ days);
+  }
+
+  String surplusForDay(int day, int cents) => money(_surplusCents(day, cents));
+
+  // 月份结束后，最后一天未使用的额度也已结算。
+  int get _currentSurplusCents => ended(asOf ?? DateTime.now())
+      ? balance
+      : _surplusCents(_executionDay, balance);
+  String get currentSurplus => money(_currentSurplusCents);
 
   int? get surplusDirection {
-    final now = asOf;
-    if (now == null) return null;
-    final today = ended(now) ? days : now.day;
-    if (today <= 1) return null;
-    final cutoff = (today - 1) * 24;
-    final past = points.lastWhere((p) => p.hour < cutoff);
-    // Yesterday's displayed budget did not yet include today's increases.
-    final yesterdayTotal =
-        total -
-        month.entries
-            .where((e) => e.type == EntryType.increase && e.time.day >= today)
-            .fold<int>(0, (sum, e) => sum + e.amount);
-    final previous = _surplusCents(past.hour, past.cents, yesterdayTotal);
-    final current = _surplusCents(hour, balance, total);
+    final today = _executionDay;
+    if (asOf == null || today <= 1) return null;
+    final previous = _surplusCents(today - 1, _openingForDay(today));
+    final current = _currentSurplusCents;
     // Compare the positive amount printed next to the current label.
     return current < 0
         ? previous.compareTo(current)

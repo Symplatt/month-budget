@@ -2,8 +2,7 @@ import 'dart:math' as math;
 
 import 'model.dart';
 
-/// The x coordinate belongs to the viewport. Monetary calculations always
-/// use the original hour and budget of the month that owns the point.
+/// 周视图的横坐标可能跨月，预算执行始终按该点所属月份的日期计算。
 class ChartPoint {
   final MonthStats _stats;
   final BalancePoint _source;
@@ -15,8 +14,8 @@ class ChartPoint {
   int get cents => _source.cents;
   bool get opening => _source.hour == 0 && _source.entry == null;
   DateTime get time => _stats.pointTime(_source);
-  String get planned => _stats.planned(_source.hour);
-  String get surplus => _stats.surplus(_source.hour, cents);
+  String get planned => _stats.plannedForDay(time.day);
+  String get surplus => _stats.surplusForDay(time.day, cents);
 }
 
 /// A calendar month clipped to the visible range. A rollover starts a new
@@ -54,7 +53,7 @@ class ChartSegment {
 
   static double _plan(MonthStats stats, int hour) {
     final hours = stats.days * 24;
-    return stats.total * (hours - hour) / hours;
+    return stats.planBudget * (hours - hour) / hours;
   }
 }
 
@@ -96,8 +95,8 @@ class ChartRange {
   }
 
   ChartRange._(this.start, this.days, this.segments, MonthStats stats)
-    : averageCents = stats.total / stats.days,
-      averageLabel = ratio(stats.total, stats.days * 100),
+    : averageCents = stats.planBudget / stats.days,
+      averageLabel = ratio(stats.planBudget, stats.days * 100),
       maximumCents = segments.fold(
         math.max(stats.total, stats.reserve),
         (highest, segment) => segment.points.fold(

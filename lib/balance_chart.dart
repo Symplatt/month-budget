@@ -127,7 +127,7 @@ class _BalanceChartState extends State<BalanceChart> {
                 dashed: true,
               ),
             ] else ...[
-              legend('实际余额', p.accent),
+              legend('折算余额', p.accent),
               legend('初始预算', p.plan, dashed: true),
               if (s.reserve > 0) legend('预备款', p.dynamicLine, dashed: true),
             ],
@@ -268,8 +268,8 @@ class _BalanceChartState extends State<BalanceChart> {
     return [
       Text(point.opening && !weekly ? '月初预算' : recordTime(point.time)),
       const SizedBox(height: 4),
-      Text('实际余额 ¥${money(point.cents)}'),
-      Text('计划余额 ¥${point.planned}'),
+      Text('折算余额 ¥${money(point.cents)}'),
+      Text('当日计划余额 ¥${point.planned}'),
       Text('节余 / 超支 ¥${point.surplus}'),
     ];
   }

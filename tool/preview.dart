@@ -265,7 +265,7 @@ void main() {
       ),
     );
     await capture('chart-tooltip');
-    expect(find.textContaining('实际余额 ¥'), findsOneWidget);
+    expect(find.textContaining('折算余额 ¥'), findsOneWidget);
     await tester.tapAt(
       tester.getTopLeft(
             find.byWidgetPredicate(
@@ -276,17 +276,17 @@ void main() {
           const Offset(12, 200),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('实际余额 ¥'), findsNothing);
+    expect(find.textContaining('折算余额 ¥'), findsNothing);
     await tester.tap(
       find.byWidgetPredicate(
         (widget) => widget is CustomPaint && widget.painter is ChartPainter,
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('实际余额 ¥'), findsOneWidget);
+    expect(find.textContaining('折算余额 ¥'), findsOneWidget);
     await tester.tap(find.text('添加数据'));
     await capture('entry');
-    expect(find.textContaining('实际余额 ¥'), findsNothing);
+    expect(find.textContaining('折算余额 ¥'), findsNothing);
     await tester.enterText(find.byType(TextField).at(1), '1500.01');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await capture('over-limit');

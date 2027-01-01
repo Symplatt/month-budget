@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'calculation_help.dart';
 import 'layout.dart';
 import 'model.dart';
 import 'palette.dart';
@@ -836,7 +837,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final totalMinutes = s.days * 24 * 60;
     final elapsed = ((now.day - 1) * 24 + now.hour) * 60 + now.minute;
     final remaining = s.ended(now) ? 0 : totalMinutes - elapsed;
-    final surplus = s.surplus(s.hour, s.balance);
+    final surplus = s.currentSurplus;
     final over = surplus.startsWith('-');
     const balanceRatioLabel = '生活费剩余比例';
 
@@ -1728,6 +1729,69 @@ class SettingsPage extends StatelessWidget {
     required this.onReserve,
     required this.onMonths,
   });
+
+  Future<void> showCalculationHelp(BuildContext context, Palette p) =>
+      showDialog<void>(
+        context: context,
+        builder: (dialog) => Dialog(
+          backgroundColor: p.card,
+          insetPadding: const EdgeInsets.all(AppLayout.pageInset),
+          constraints: const BoxConstraints(maxWidth: 480, maxHeight: 640),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppLayout.pageInset),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  '计算说明',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: ListView.separated(
+                    padding: EdgeInsets.zero,
+                    itemCount: calculationHelp.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 16),
+                    itemBuilder: (_, index) {
+                      final section = calculationHelp[index];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            section.title,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            section.body,
+                            style: TextStyle(
+                              color: Color.lerp(p.text, p.muted, .2),
+                              fontSize: 14,
+                              height: 1.6,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: const Text('知道了'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
   Future<void> exportData(BuildContext context) async {
     try {
       if (await store.exportBackup() && context.mounted) {
@@ -1977,6 +2041,14 @@ class SettingsPage extends StatelessWidget {
             '设置',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
           ),
+          actions: [
+            IconButton(
+              tooltip: '计算说明',
+              icon: const Icon(Icons.help_outline_rounded, size: 22),
+              onPressed: () => showCalculationHelp(context, p),
+            ),
+            const SizedBox(width: 8),
+          ],
         ),
         body: ListView(
           padding: const EdgeInsets.all(AppLayout.pageInset),
@@ -2082,7 +2154,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              '月底不吃土 1.5.0\n数据仅保存在本机，无需联网或登录。',
+              '月底不吃土 1.5.1\n数据仅保存在本机，无需联网或登录。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: p.muted, height: 1.8),
             ),

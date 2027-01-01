@@ -20,8 +20,8 @@ void main() {
     expect(s.balance, 150000);
     // A manual update at midnight belongs to the new day: 2400 / 21 - 900.
     expect(s.daily(DateTime(2026, 12, 11)), '-785.71');
-    expect(s.planned(s.hour), '1625.81');
-    expect(s.surplus(s.hour, s.balance), '-125.81');
+    expect(s.plannedForDay(11), '1548.39');
+    expect(s.surplusForDay(11, s.balance), '-48.39');
     final deduct = entry(2, EntryType.deduct, 5000, 11, 12);
     s = MonthStats('2026-12', MonthData(240000, [set, deduct]));
     expect(s.daily(DateTime(2026, 12, 11, 12)), '-835.71');
@@ -32,7 +32,20 @@ void main() {
     expect(s.total, 270000);
     expect(s.balance, 175000);
     expect(s.daily(DateTime(2026, 12, 12)), '87.50');
-    expect(s.points[1].cents, 150000);
+    expect(s.manualPoints[1].cents, 150000);
+    expect(s.points.map((p) => p.cents), [270000, 180000, 175000, 175000]);
+
+    // 31 天共 3100 元，前 15 天花了 1450 元，16 日先用当天的 100 元。
+    final month = MonthData(250000, [
+      entry(1, EntryType.deduct, 145000, 15),
+      entry(2, EntryType.increase, 60000, 15, 23),
+    ]);
+    final today = MonthStats('2026-12', month, asOf: DateTime(2026, 12, 16));
+    expect(today.currentSurplus, '50.00');
+    expect(today.surplusForDay(16, 155000), '50.00');
+    expect(today.surplusForDay(16, 154900), '49.00');
+    expect(today.surplusForDay(16, 150000), '0.00');
+    expect(today.surplusForDay(16, 149900), '-1.00');
     expect(parseMoney('0.29') + parseMoney('0.01'), 30);
     expect(() => parseMoney('1.001'), throwsFormatException);
   });
@@ -43,8 +56,8 @@ void main() {
       entry(2, EntryType.increase, 1000, 2),
     ]);
     expect(MonthStats('2026-12', m).points.map((p) => p.cents), [
-      10000,
-      8000,
+      11000,
+      9000,
       9000,
       7000,
     ]);
